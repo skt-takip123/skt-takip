@@ -33,6 +33,17 @@ main{padding:0 16px}
 .item{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:8px;border-left:6px solid var(--grn);cursor:pointer}
 .item.k0{border-left-color:var(--red)}.item.k1{border-left-color:var(--org)}.item.k2{border-left-color:var(--yel)}
 .item .txt{flex:1}
+.thumb{width:56px;height:56px;border-radius:10px;object-fit:cover;flex:none;background:var(--bg);cursor:zoom-in}
+.photo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:120px;border:2px dashed var(--line);border-radius:14px;background:var(--card);color:var(--mute);font-size:14px;cursor:pointer;overflow:hidden;position:relative}
+.photo img{width:100%;max-height:220px;object-fit:contain;display:none}
+.photo.has img{display:block}.photo.has .ph{display:none}
+.photo svg{width:34px;height:34px}
+.fotoX{display:none;margin:6px 0 0 auto;min-height:36px;font-size:14px;background:transparent;color:var(--red);padding:0 4px}
+.fotoX.on{display:block}
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:40;display:none;align-items:center;justify-content:center;padding:24px}
+#lb.open{display:flex}
+#lb img{max-width:min(80vw,360px);max-height:70vh;border-radius:14px;background:#fff}
+@media(prefers-reduced-motion:no-preference){#lb.open img{animation:zoom .18s ease-out}@keyframes zoom{from{transform:scale(.6);opacity:.4}}}
 .item .t{font-weight:600}
 .item .s{color:var(--mute);font-size:13px}
 .days{text-align:right;flex:none}
@@ -99,6 +110,8 @@ details .acts button{flex:1;font-size:14px}
 <div class="sheet" id="sheet">
   <form class="panel" id="form">
     <h2 id="fTitle">Ürün ekle</h2>
+    <label class="photo" id="fFotoBox"><input type="file" id="fFoto" accept="image/*" hidden><img id="fFotoImg" alt="Ürün fotoğrafı"><span class="ph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span><span class="ph">Ürün fotoğrafı</span></label>
+    <button type="button" class="fotoX" id="fFotoX">Fotoğrafı kaldır</button>
     <label for="fBarkod">Barkod</label>
     <div class="row"><input id="fBarkod" inputmode="numeric" autocomplete="off"><button type="button" class="sec" id="fScan" style="flex:none">Okut</button></div>
     <div class="hint" id="fHint"></div>
@@ -147,6 +160,8 @@ details .acts button{flex:1;font-size:14px}
   </div>
 </div>
 
+<div id="lb"><img id="lbImg" alt="Ürün fotoğrafı"></div>
+
 <div class="toast" id="toast"><span id="toastTxt"></span><button type="button" id="undo">Geri al</button></div>
 
 <div id="cam">
@@ -166,7 +181,7 @@ const KEY='skt-takip-v1',CAT='skt-katalog-v1';
 const load=k=>{try{return JSON.parse(localStorage.getItem(k))||(k===KEY?[]:{})}catch(e){return k===KEY?[]:{}}};
 let items=load(KEY), katalog=load(CAT), filter='tumu', editId=null, scanner=null, scanTarget='new', undoItem=null, undoT=0;
 items.forEach(i=>{if(!(i.adet>0))i.adet=1});
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(items));localStorage.setItem(CAT,JSON.stringify(katalog))}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){}try{localStorage.setItem(CAT,JSON.stringify(katalog))}catch(e){}};
 const FB={apiKey:"AIzaSyAKIDU_poGL76kR3fUtkg5bfU8zCchtydA",authDomain:"skttakip-8a09f.firebaseapp.com",projectId:"skttakip-8a09f",storageBucket:"skttakip-8a09f.firebasestorage.app",messagingSenderId:"727049512768",appId:"1:727049512768:web:eeda86eda98bb4fdff3ca5"};
 const KOD='skt-kod-v1';
 let db=null,kod=null,unsubs=[];
@@ -188,6 +203,10 @@ const trDate=s=>parse(s).toLocaleDateString('tr-TR',{day:'2-digit',month:'2-digi
 const sinif=n=>n<0?'k0':n<=3?'k1':n<=7?'k2':'k3';
 const yazi=n=>n<0?[-n+' gün','geçti']:n===0?['Bugün','son gün']:n===1?['Yarın','son gün']:[n+' gün','kaldı'];
 
+const okFoto=f=>typeof f==='string'&&f.startsWith('data:image/')?f:'';
+const fotoOf=i=>okFoto(i.foto)||okFoto(katalog[i.barkod]?.foto);
+let curFoto='';
+function setFoto(f){curFoto=okFoto(f);$('fFotoImg').src=curFoto||'';$('fFotoBox').classList.toggle('has',!!curFoto);$('fFotoX').classList.toggle('on',!!curFoto)}
 function render(){
   const q=$('q').value.trim().toLocaleLowerCase('tr');
   const sorted=[...items].sort((a,b)=>a.skt.localeCompare(b.skt));
@@ -207,8 +226,10 @@ function render(){
   });
   $('list').innerHTML=list.length?list.map(i=>{
     const n=kalan(i.skt),[a,b]=yazi(n);
-    return `<div class="item ${sinif(n)}" data-id="${esc(i.id)}">
-      <div class="txt"><div class="t">${esc([i.marka,i.ad].filter(Boolean).join(' '))}${i.gram?' · '+esc(i.gram):''}</div>
+    const f=fotoOf(i),low=x=>(x||'').toLocaleLowerCase('tr'),bas=low(i.ad).includes(low(i.marka))?i.ad:[i.marka,i.ad].filter(Boolean).join(' ');
+    const gr=i.gram&&!low(i.ad).replace(/\s/g,'').includes(low(i.gram).replace(/\s/g,''))?' · '+esc(i.gram):'';
+    return `<div class="item ${sinif(n)}" data-id="${esc(i.id)}">${f?`<img class="thumb" src="${esc(f)}" alt="">`:''}
+      <div class="txt"><div class="t">${esc(bas)}${gr}</div>
       <div class="s">SKT ${esc(trDate(i.skt))}${i.barkod?' · '+esc(i.barkod):''}</div>
       <div class="qty"><button type="button" data-q="-1" aria-label="Azalt">−</button><span>${i.adet} adet</span><button type="button" data-q="1" aria-label="Artır">+</button></div></div>
       <div class="days"><b>${esc(a)}</b><small>${esc(b)}</small></div></div>`}).join('')
@@ -226,7 +247,7 @@ function openForm(it,barkod){
   $('fDel').style.display=it?'':'none';
   $('fBarkod').value=it?.barkod||barkod||'';
   $('fMarka').value=it?.marka||'';$('fAd').value=it?.ad||'';$('fGram').value=it?.gram||'';
-  $('fSkt').value=it?.skt||'';$('fAdet').value=it?.adet||1;$('fHint').textContent='';
+  $('fSkt').value=it?.skt||'';$('fAdet').value=it?.adet||1;setFoto(it?fotoOf(it):'');$('fFoto').value='';$('fHint').textContent='';
   quick();$('sheet').classList.add('open');
   if(!it&&barkod)fill(barkod);
 }
@@ -236,7 +257,7 @@ let tok=0;
 async function fill(code){
   const my=++tok;
   const k=katalog[code];
-  if(k){$('fMarka').value=k.marka||'';$('fAd').value=k.ad||'';$('fGram').value=k.gram||'';$('fHint').textContent='Daha önce kaydedilmiş ürün, bilgiler dolduruldu. Sadece SKT gir.';return}
+  if(k){if(!curFoto)setFoto(k.foto);$('fMarka').value=k.marka||'';$('fAd').value=k.ad||'';$('fGram').value=k.gram||'';$('fHint').textContent='Daha önce kaydedilmiş ürün, bilgiler dolduruldu. Sadece SKT gir.';return}
   $('fHint').textContent='İnternette aranıyor…';
   try{
     const c=new AbortController();setTimeout(()=>c.abort(),5000);
@@ -258,7 +279,8 @@ $('form').addEventListener('submit',e=>{
   const d={barkod:$('fBarkod').value.trim(),marka:$('fMarka').value.trim(),ad:$('fAd').value.trim(),gram:$('fGram').value.trim(),skt:$('fSkt').value,adet:Math.max(1,parseInt($('fAdet').value)||1)};
   if(!d.ad||!d.skt)return;
   const it=editId?{...items.find(i=>i.id===editId),...d}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),eklendi:iso(new Date()),...d};
-  if(d.barkod)store.kat(d.barkod,{marka:d.marka,ad:d.ad,gram:d.gram});
+  d.foto=d.barkod?null:(curFoto||null);
+  if(d.barkod)store.kat(d.barkod,{marka:d.marka,ad:d.ad,gram:d.gram,foto:curFoto||null});
   store.put(it);closeForm();
 });
 $('fDel').onclick=()=>{
@@ -266,11 +288,27 @@ $('fDel').onclick=()=>{
   store.del(editId);$('fDel').dataset.sure='';$('fDel').textContent='Sil';closeForm();
 };
 $('fCancel').onclick=closeForm;
+$('lb').onclick=()=>$('lb').classList.remove('open');
+$('fFotoX').onclick=()=>{setFoto('');$('fFoto').value=''};
+$('fFoto').addEventListener('change',async()=>{
+  const file=$('fFoto').files[0];if(!file)return;
+  $('fHint').textContent='Fotoğraf hazırlanıyor…';
+  try{
+    const url=URL.createObjectURL(file),img=new Image();
+    await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=url});
+    const M=480,sc=Math.min(1,M/Math.max(img.naturalWidth,img.naturalHeight));
+    const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*sc);c.height=Math.round(img.naturalHeight*sc);
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);
+    URL.revokeObjectURL(url);
+    setFoto(c.toDataURL('image/jpeg',.72));$('fHint').textContent='';
+  }catch(e){$('fHint').textContent='Fotoğraf okunamadı, başka bir fotoğraf dene.'}
+});
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeForm()});
 $('quick').addEventListener('click',e=>{const d=e.target.dataset.d;if(d)$('fSkt').value=d});
 $('fBarkod').addEventListener('change',()=>{const c=$('fBarkod').value.trim();if(c&&!editId)fill(c)});
 $('list').addEventListener('click',e=>{
   const el=e.target.closest('.item');if(!el)return;
+  if(e.target.classList.contains('thumb')){$('lbImg').src=e.target.src;$('lb').classList.add('open');return}
   const it=items.find(i=>i.id===el.dataset.id),q=e.target.closest('[data-q]');
   if(!q){openForm(it);return}
   const dlt=Number(q.dataset.q);
@@ -356,7 +394,7 @@ async function connect(k,yukle){
     save();render();
     status(snap.metadata.hasPendingWrites||snap.metadata.fromCache?'wait':'on',snap.metadata.fromCache?'Çevrimdışı':snap.metadata.hasPendingWrites?'Gönderiliyor…':'Senkron açık');
   },err));
-  unsubs.push(col('katalog').onSnapshot(snap=>{katalog={};snap.forEach(d=>katalog[d.id]=d.data());save()},err));
+  unsubs.push(col('katalog').onSnapshot(snap=>{katalog={};snap.forEach(d=>katalog[d.id]=d.data());save();render()},err));
   syncView();return true;
 }
 function disconnect(){
