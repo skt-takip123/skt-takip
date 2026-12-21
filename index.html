@@ -68,6 +68,12 @@ label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
 #cam .bot button{flex:1}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .quick button{min-height:36px;padding:0 10px;font-size:14px;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}.top h1{margin:0}
+.sync{background:rgba(255,255,255,.16);color:#fff;font-size:14px;min-height:40px;padding:0 12px;display:flex;align-items:center;gap:6px}
+.dot{width:9px;height:9px;border-radius:50%;background:#bbb;flex:none}.dot.on{background:#3ddc84}.dot.wait{background:#ffd54a}.dot.err{background:#fff;outline:2px solid #000}
+.kod{font:700 26px/1.2 ui-monospace,Menlo,monospace;letter-spacing:2px;text-align:center;background:var(--card);border-radius:12px;padding:14px;margin:8px 0;overflow-wrap:anywhere}
+.panel p{margin:6px 0;color:var(--mute);font-size:15px}
+.or{text-align:center;color:var(--mute);font-size:14px;margin:14px 0 4px}
 details{margin:18px 0 0;color:var(--mute);font-size:14px}
 details textarea{width:100%;height:120px;font:13px monospace;margin-top:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px}
 details .acts button{flex:1;font-size:14px}
@@ -75,7 +81,7 @@ details .acts button{flex:1;font-size:14px}
 </head>
 <body>
 <header>
-  <h1>SKT Takip</h1>
+  <div class="top"><h1>SKT Takip</h1><button type="button" class="sync" id="btnSync"><span class="dot" id="dot"></span><span id="syncTxt">Senkron kapalı</span></button></div>
   <div class="stats">
     <button class="stat" data-f="gecmis"><b id="nG">0</b><span>SKT geçmiş</span><i id="aG">0 adet</i></button>
     <button class="stat" data-f="hafta"><b id="nH">0</b><span>7 gün içinde</span><i id="aH">0 adet</i></button>
@@ -122,6 +128,25 @@ details .acts button{flex:1;font-size:14px}
   </form>
 </div>
 
+<div class="sheet" id="syncSheet">
+  <div class="panel">
+    <h2>Telefonlar arası senkron</h2>
+    <div id="syncOff">
+      <p>Aynı kodu giren telefonlar aynı listeyi görür. Bir telefonda yapılan değişiklik diğerine birkaç saniyede gelir.</p>
+      <button type="button" class="pri" id="kodYeni" style="width:100%;min-height:50px;box-shadow:none">Yeni kod oluştur</button>
+      <div class="or">ya da sana gönderilen kodu gir</div>
+      <div class="row"><input id="kodGir" autocomplete="off" autocapitalize="characters" placeholder="örn. ABCD-EFGH-JKLM"><button type="button" class="sec" id="kodBaglan" style="flex:none">Bağlan</button></div>
+    </div>
+    <div id="syncOn">
+      <p>Bu telefon şu koda bağlı. Diğer telefonda <b>Senkron</b>'a basıp bu kodu girmesi yeterli.</p>
+      <div class="kod" id="kodGoster"></div>
+      <div class="acts"><button type="button" class="sec" id="kodKopya" style="flex:1">Kodu kopyala</button><button type="button" class="del" id="kodKes">Bağlantıyı kes</button></div>
+    </div>
+    <div class="hint" id="syncHint"></div>
+    <div class="acts"><button type="button" class="sec" id="syncKapat" style="flex:1">Kapat</button></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"><span id="toastTxt"></span><button type="button" id="undo">Geri al</button></div>
 
 <div id="cam">
@@ -131,6 +156,9 @@ details .acts button{flex:1;font-size:14px}
 </div>
 
 <script src="html5-qrcode.min.js"></script>
+<script src="fb/firebase-app-compat.js"></script>
+<script src="fb/firebase-auth-compat.js"></script>
+<script src="fb/firebase-firestore-compat.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -139,6 +167,18 @@ const load=k=>{try{return JSON.parse(localStorage.getItem(k))||(k===KEY?[]:{})}c
 let items=load(KEY), katalog=load(CAT), filter='tumu', editId=null, scanner=null, scanTarget='new', undoItem=null, undoT=0;
 items.forEach(i=>{if(!(i.adet>0))i.adet=1});
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(items));localStorage.setItem(CAT,JSON.stringify(katalog))}catch(e){}};
+const FB={apiKey:"AIzaSyAKIDU_poGL76kR3fUtkg5bfU8zCchtydA",authDomain:"skttakip-8a09f.firebaseapp.com",projectId:"skttakip-8a09f",storageBucket:"skttakip-8a09f.firebasestorage.app",messagingSenderId:"727049512768",appId:"1:727049512768:web:eeda86eda98bb4fdff3ca5"};
+const KOD='skt-kod-v1';
+let db=null,kod=null,unsubs=[];
+try{kod=localStorage.getItem(KOD)}catch(e){}
+const col=n=>db.collection('magazalar').doc(kod).collection(n);
+const fail=e=>status('err','Kaydedilemedi: '+(e&&e.code||e));
+const store={
+  put(it){if(db)col('urunler').doc(it.id).set(it).catch(fail);else{const i=items.findIndex(x=>x.id===it.id);i<0?items.push(it):items[i]=it;save();render()}},
+  del(id){if(db)col('urunler').doc(id).delete().catch(fail);else{items=items.filter(i=>i.id!==id);save();render()}},
+  inc(it,d){if(db)col('urunler').doc(it.id).update({adet:firebase.firestore.FieldValue.increment(d)}).catch(fail);else{it.adet+=d;save();render()}},
+  kat(code,k){katalog[code]=k;if(db)col('katalog').doc(code).set(k).catch(fail);else save()}
+};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
 const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
@@ -217,14 +257,13 @@ $('form').addEventListener('submit',e=>{
   e.preventDefault();
   const d={barkod:$('fBarkod').value.trim(),marka:$('fMarka').value.trim(),ad:$('fAd').value.trim(),gram:$('fGram').value.trim(),skt:$('fSkt').value,adet:Math.max(1,parseInt($('fAdet').value)||1)};
   if(!d.ad||!d.skt)return;
-  if(editId){Object.assign(items.find(i=>i.id===editId),d)}
-  else items.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),eklendi:iso(new Date()),...d});
-  if(d.barkod)katalog[d.barkod]={marka:d.marka,ad:d.ad,gram:d.gram};
-  save();closeForm();render();
+  const it=editId?{...items.find(i=>i.id===editId),...d}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),eklendi:iso(new Date()),...d};
+  if(d.barkod)store.kat(d.barkod,{marka:d.marka,ad:d.ad,gram:d.gram});
+  store.put(it);closeForm();
 });
 $('fDel').onclick=()=>{
   if($('fDel').dataset.sure!=='1'){$('fDel').dataset.sure='1';$('fDel').textContent='Emin misin?';setTimeout(()=>{$('fDel').dataset.sure='';$('fDel').textContent='Sil'},3000);return}
-  items=items.filter(i=>i.id!==editId);$('fDel').dataset.sure='';$('fDel').textContent='Sil';save();closeForm();render();
+  store.del(editId);$('fDel').dataset.sure='';$('fDel').textContent='Sil';closeForm();
 };
 $('fCancel').onclick=closeForm;
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeForm()});
@@ -234,15 +273,14 @@ $('list').addEventListener('click',e=>{
   const el=e.target.closest('.item');if(!el)return;
   const it=items.find(i=>i.id===el.dataset.id),q=e.target.closest('[data-q]');
   if(!q){openForm(it);return}
-  it.adet+=Number(q.dataset.q);
-  if(it.adet<=0){
-    undoItem={...it,adet:1};items=items.filter(i=>i!==it);
+  const dlt=Number(q.dataset.q);
+  if(it.adet+dlt<=0){
+    undoItem={...it,adet:1};store.del(it.id);
     $('toastTxt').textContent=[it.marka,it.ad].filter(Boolean).join(' ')+' bitti, listeden çıkarıldı';
     $('toast').classList.add('open');clearTimeout(undoT);undoT=setTimeout(()=>$('toast').classList.remove('open'),6000);
-  }
-  save();render();
+  }else store.inc(it,dlt);
 });
-$('undo').onclick=()=>{if(undoItem){items.push(undoItem);undoItem=null;save();render()}$('toast').classList.remove('open')};
+$('undo').onclick=()=>{if(undoItem){store.put(undoItem);undoItem=null}$('toast').classList.remove('open')};
 document.querySelectorAll('.stat').forEach(b=>b.onclick=()=>{filter=filter===b.dataset.f?'tumu':b.dataset.f;render()});
 $('q').addEventListener('input',render);
 $('btnAdd').onclick=()=>openForm();
@@ -277,13 +315,81 @@ $('bkCopy').onclick=async()=>{
 };
 $('bkLoad').onclick=()=>{
   try{const d=JSON.parse($('bk').value);if(!Array.isArray(d.items))throw 0;
-    const ids=new Set(items.map(i=>i.id));items=items.concat(d.items.filter(i=>!ids.has(i.id)));katalog={...d.katalog,...katalog};
-    save();render();$('bkHint').textContent=d.items.length+' kayıt yüklendi.'}
+    const ids=new Set(items.map(i=>i.id));d.items.filter(i=>!ids.has(i.id)).forEach(i=>store.put({...i,adet:i.adet>0?i.adet:1}));
+    Object.entries(d.katalog||{}).forEach(([c,k])=>{if(!katalog[c])store.kat(c,k)});$('bkHint').textContent=d.items.length+' kayıt yüklendi.'}
   catch(e){$('bkHint').textContent='Yedek metni okunamadı.'}
+};
+
+// ---- senkron
+function status(cls,txt){$('dot').className='dot '+cls;$('syncTxt').textContent=txt}
+const normKod=s=>(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const fmtKod=s=>s.match(/.{1,4}/g)?.join('-')||'';
+let fbReady=null;
+function fbInit(){
+  if(fbReady)return fbReady;
+  fbReady=(async()=>{
+    if(!self.firebase)throw new Error('Firebase yüklenemedi');
+    if(!firebase.apps.length)firebase.initializeApp(FB);
+    const fs=firebase.firestore();
+    try{await fs.enablePersistence({synchronizeTabs:true})}catch(e){}
+    const auth=firebase.auth();
+    if(!auth.currentUser){
+      await new Promise(r=>{const u=auth.onAuthStateChanged(x=>{u();r(x)})});
+      if(!auth.currentUser)await auth.signInAnonymously();
+    }
+    return fs;
+  })();
+  fbReady.catch(()=>{fbReady=null});
+  return fbReady;
+}
+async function connect(k,yukle){
+  status('wait','Bağlanıyor…');
+  let fs;
+  try{fs=await fbInit()}catch(e){status('err','Bağlanamadı');$('syncHint').textContent='Bağlanamadı: '+(e.code||e.message);return false}
+  unsubs.forEach(u=>u());unsubs=[];
+  const yerel=yukle?{items:[...items],katalog:{...katalog}}:null;
+  db=fs;kod=k;try{localStorage.setItem(KOD,k)}catch(e){}
+  if(yerel){yerel.items.forEach(i=>col('urunler').doc(i.id).set(i).catch(fail));Object.entries(yerel.katalog).forEach(([c,v])=>col('katalog').doc(c).set(v).catch(fail))}
+  const err=e=>{status('err','Senkron hatası');$('syncHint').textContent=e.code==='permission-denied'?'Veritabanı izin vermedi. Firebase kurallarını kontrol et.':'Hata: '+(e.code||e.message)};
+  unsubs.push(col('urunler').onSnapshot({includeMetadataChanges:true},snap=>{
+    items=snap.docs.map(d=>{const x=d.data();x.id=d.id;if(!(x.adet>0))x.adet=1;return x});
+    save();render();
+    status(snap.metadata.hasPendingWrites||snap.metadata.fromCache?'wait':'on',snap.metadata.fromCache?'Çevrimdışı':snap.metadata.hasPendingWrites?'Gönderiliyor…':'Senkron açık');
+  },err));
+  unsubs.push(col('katalog').onSnapshot(snap=>{katalog={};snap.forEach(d=>katalog[d.id]=d.data());save()},err));
+  syncView();return true;
+}
+function disconnect(){
+  unsubs.forEach(u=>u());unsubs=[];db=null;kod=null;
+  try{localStorage.removeItem(KOD)}catch(e){}
+  save();status('','Senkron kapalı');syncView();
+}
+function syncView(){
+  $('syncOff').style.display=kod?'none':'';$('syncOn').style.display=kod?'':'none';
+  $('kodGoster').textContent=kod?fmtKod(kod):'';
+}
+$('btnSync').onclick=()=>{syncView();$('syncHint').textContent='';$('syncSheet').classList.add('open')};
+$('syncKapat').onclick=()=>$('syncSheet').classList.remove('open');
+$('syncSheet').addEventListener('click',e=>{if(e.target.id==='syncSheet')$('syncSheet').classList.remove('open')});
+$('kodYeni').onclick=async()=>{
+  const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint8Array(12));
+  const k=[...r].map(x=>a[x%a.length]).join('');
+  if(await connect(k,true))$('syncHint').textContent='Kod oluşturuldu. Mevcut ürünlerin buluta yüklendi. Kodu arkadaşına gönder.';
+};
+$('kodBaglan').onclick=async()=>{
+  const k=normKod($('kodGir').value);
+  if(k.length!==12){$('syncHint').textContent='Kod 12 karakter olmalı (örn. ABCD-EFGH-JKLM).';return}
+  if(await connect(k,true)){$('kodGir').value='';$('syncHint').textContent='Bağlandı. Bu telefondaki ürünler de ortak listeye eklendi.'}
+};
+$('kodKopya').onclick=async()=>{try{await navigator.clipboard.writeText(fmtKod(kod));$('syncHint').textContent='Kod kopyalandı.'}catch(e){$('syncHint').textContent='Kodu elle yaz: '+fmtKod(kod)}};
+$('kodKes').onclick=()=>{
+  if($('kodKes').dataset.sure!=='1'){$('kodKes').dataset.sure='1';$('kodKes').textContent='Emin misin?';setTimeout(()=>{$('kodKes').dataset.sure='';$('kodKes').textContent='Bağlantıyı kes'},3000);return}
+  $('kodKes').dataset.sure='';$('kodKes').textContent='Bağlantıyı kes';disconnect();$('syncHint').textContent='Bağlantı kesildi. Ürünler bu telefonda kaldı.';
 };
 
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
 render();
+if(kod)connect(kod,false);
 }
 </script>
 </body>
