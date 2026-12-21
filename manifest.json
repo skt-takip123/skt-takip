@@ -1,0 +1,9 @@
+{
+  "name": "SKT Takip",
+  "short_name": "SKT Takip",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#d7261e",
+  "theme_color": "#d7261e",
+  "icons": [{ "src": "icon.png", "sizes": "180x180", "type": "image/png" }]
+}

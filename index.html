@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SKT Takip</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SKT Takip">
+<meta name="theme-color" content="#d7261e">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f3f4f6,#111214);--card:light-dark(#fff,#1c1d20);--ink:light-dark(#111,#f2f2f2);
+  --mute:light-dark(#6b6f76,#9a9ea6);--line:light-dark(#e3e5e8,#2c2e33);
+  --red:#d7261e;--org:#e8790c;--yel:#c9a000;--grn:#1f9d55}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+header{background:var(--red);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 16px}
+h1{margin:0 0 12px;font-size:30px;line-height:1.05;letter-spacing:-.5px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:12px;padding:10px;text-align:left;font:inherit}
+.stat b{display:block;font-size:28px;line-height:1}
+.stat span{font-size:13px;opacity:.9;display:block}
+.stat i{font-style:normal;font-size:12px;opacity:.85}
+.stat.on{background:#fff;color:var(--red)}
+.bar{display:flex;gap:8px;padding:12px 16px;position:sticky;top:0;background:var(--bg);z-index:5}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 12px;width:100%;min-height:46px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+main{padding:0 16px}
+.item{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:8px;border-left:6px solid var(--grn);cursor:pointer}
+.item.k0{border-left-color:var(--red)}.item.k1{border-left-color:var(--org)}.item.k2{border-left-color:var(--yel)}
+.item .txt{flex:1}
+.item .t{font-weight:600}
+.item .s{color:var(--mute);font-size:13px}
+.days{text-align:right;flex:none}
+.days b{display:block;font-size:20px;line-height:1.1}
+.days small{color:var(--mute);font-size:13px}
+.qty{display:flex;align-items:center;gap:4px;margin-top:6px}
+.qty button{min-height:36px;width:40px;padding:0;font-size:20px;font-weight:700;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.qty span{min-width:58px;text-align:center;font-weight:600}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));background:#222;color:#fff;border-radius:12px;padding:8px 8px 8px 14px;display:none;align-items:center;gap:8px;z-index:15}
+.toast.open{display:flex}.toast span{flex:1}.toast button{background:#fff;color:#111;font-weight:700;min-height:40px}
+.k0 .days b{color:var(--red)}.k1 .days b{color:var(--org)}.k2 .days b{color:var(--yel)}.k3 .days b{color:var(--grn)}
+.empty{text-align:center;color:var(--mute);padding:40px 10px}
+.fab{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:10}
+button{font:inherit;border:0;border-radius:12px;min-height:46px;padding:0 16px;cursor:pointer}
+.pri{background:var(--red);color:#fff;font-weight:700;font-size:17px;flex:1;min-height:56px;box-shadow:0 6px 20px rgba(215,38,30,.35)}
+.sec{background:var(--card);color:var(--ink);border:1px solid var(--line);min-height:56px}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:none;align-items:flex-end;justify-content:center}
+.sheet.open{display:flex}
+.panel{background:var(--bg);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+.panel h2{margin:0 0 12px;font-size:22px}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.acts{display:flex;gap:8px;margin-top:16px}
+.acts .pri{min-height:50px;box-shadow:none}
+.del{background:transparent;color:var(--red);border:1px solid var(--red)}
+.hint{font-size:13px;color:var(--mute);margin-top:6px;min-height:18px}
+#cam{position:fixed;inset:0;background:#000;z-index:30;display:none;flex-direction:column}
+#cam.open{display:flex}
+#reader{flex:1;width:100%}
+#reader video{object-fit:cover}
+#cam .top{color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;text-align:center}
+#cam .bot{padding:12px 16px calc(16px + env(safe-area-inset-bottom));display:flex;gap:8px}
+#cam .bot button{flex:1}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.quick button{min-height:36px;padding:0 10px;font-size:14px;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+details{margin:18px 0 0;color:var(--mute);font-size:14px}
+details textarea{width:100%;height:120px;font:13px monospace;margin-top:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px}
+details .acts button{flex:1;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <h1>SKT Takip</h1>
+  <div class="stats">
+    <button class="stat" data-f="gecmis"><b id="nG">0</b><span>SKT geçmiş</span><i id="aG">0 adet</i></button>
+    <button class="stat" data-f="hafta"><b id="nH">0</b><span>7 gün içinde</span><i id="aH">0 adet</i></button>
+    <button class="stat on" data-f="tumu"><b id="nT">0</b><span>Toplam ürün</span><i id="aT">0 adet</i></button>
+  </div>
+</header>
+<div class="bar"><input id="q" type="search" placeholder="Ara: ürün, marka, barkod" autocomplete="off"></div>
+<main id="list"></main>
+
+<div class="fab">
+  <button class="pri" id="btnScan">Barkod okut</button>
+  <button class="sec" id="btnAdd">Elle ekle</button>
+</div>
+
+<div class="sheet" id="sheet">
+  <form class="panel" id="form">
+    <h2 id="fTitle">Ürün ekle</h2>
+    <label for="fBarkod">Barkod</label>
+    <div class="row"><input id="fBarkod" inputmode="numeric" autocomplete="off"><button type="button" class="sec" id="fScan" style="flex:none">Okut</button></div>
+    <div class="hint" id="fHint"></div>
+    <label for="fMarka">Marka</label>
+    <input id="fMarka" autocomplete="off">
+    <label for="fAd">Ürün ismi</label>
+    <input id="fAd" autocomplete="off" required>
+    <label for="fGram">Gramaj</label>
+    <input id="fGram" autocomplete="off" placeholder="örn. 500 g, 1 L">
+    <label for="fAdet">Adet</label>
+    <input id="fAdet" type="number" inputmode="numeric" min="1" step="1" value="1" required>
+    <label for="fSkt">SKT</label>
+    <input id="fSkt" type="date" required>
+    <div class="quick" id="quick"></div>
+    <div class="acts">
+      <button type="button" class="del" id="fDel">Sil</button>
+      <button type="button" class="sec" id="fCancel">Vazgeç</button>
+      <button type="submit" class="pri">Kaydet</button>
+    </div>
+    <details>
+      <summary>Yedekle / geri yükle</summary>
+      <p>Telefon değişirse veya Safari verisi silinirse kayıtlar gider. Ara sıra yedeği kopyalayıp kendine mesaj at.</p>
+      <textarea id="bk" placeholder="Yedek metnini buraya yapıştır"></textarea>
+      <div class="acts"><button type="button" class="sec" id="bkCopy">Yedeği kopyala</button><button type="button" class="sec" id="bkLoad">Yapıştırılanı yükle</button></div>
+      <div class="hint" id="bkHint"></div>
+    </details>
+  </form>
+</div>
+
+<div class="toast" id="toast"><span id="toastTxt"></span><button type="button" id="undo">Geri al</button></div>
+
+<div id="cam">
+  <div class="top">Barkodu çerçevenin içine tutun</div>
+  <div id="reader"></div>
+  <div class="bot"><button class="sec" id="camClose">Kapat</button></div>
+</div>
+
+<script src="html5-qrcode.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const KEY='skt-takip-v1',CAT='skt-katalog-v1';
+const load=k=>{try{return JSON.parse(localStorage.getItem(k))||(k===KEY?[]:{})}catch(e){return k===KEY?[]:{}}};
+let items=load(KEY), katalog=load(CAT), filter='tumu', editId=null, scanner=null, scanTarget='new', undoItem=null, undoT=0;
+items.forEach(i=>{if(!(i.adet>0))i.adet=1});
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(items));localStorage.setItem(CAT,JSON.stringify(katalog))}catch(e){}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const kalan=s=>Math.round((parse(s)-today())/864e5);
+const trDate=s=>parse(s).toLocaleDateString('tr-TR',{day:'2-digit',month:'2-digit',year:'numeric'});
+const sinif=n=>n<0?'k0':n<=3?'k1':n<=7?'k2':'k3';
+const yazi=n=>n<0?[-n+' gün','geçti']:n===0?['Bugün','son gün']:n===1?['Yarın','son gün']:[n+' gün','kaldı'];
+
+function render(){
+  const q=$('q').value.trim().toLocaleLowerCase('tr');
+  const sorted=[...items].sort((a,b)=>a.skt.localeCompare(b.skt));
+  $('nG').textContent=items.filter(i=>kalan(i.skt)<0).length;
+  $('nH').textContent=items.filter(i=>{const n=kalan(i.skt);return n>=0&&n<=7}).length;
+  const top=a=>a.reduce((t,i)=>t+i.adet,0)+' adet';
+  $('aG').textContent=top(items.filter(i=>kalan(i.skt)<0));
+  $('aH').textContent=top(items.filter(i=>{const n=kalan(i.skt);return n>=0&&n<=7}));
+  $('aT').textContent=top(items);
+  $('nT').textContent=items.length;
+  document.querySelectorAll('.stat').forEach(b=>b.classList.toggle('on',b.dataset.f===filter));
+  const list=sorted.filter(i=>{
+    const n=kalan(i.skt);
+    if(filter==='gecmis'&&n>=0)return false;
+    if(filter==='hafta'&&(n<0||n>7))return false;
+    return !q||[i.ad,i.marka,i.barkod,i.gram].join(' ').toLocaleLowerCase('tr').includes(q);
+  });
+  $('list').innerHTML=list.length?list.map(i=>{
+    const n=kalan(i.skt),[a,b]=yazi(n);
+    return `<div class="item ${sinif(n)}" data-id="${esc(i.id)}">
+      <div class="txt"><div class="t">${esc([i.marka,i.ad].filter(Boolean).join(' '))}${i.gram?' · '+esc(i.gram):''}</div>
+      <div class="s">SKT ${esc(trDate(i.skt))}${i.barkod?' · '+esc(i.barkod):''}</div>
+      <div class="qty"><button type="button" data-q="-1" aria-label="Azalt">−</button><span>${i.adet} adet</span><button type="button" data-q="1" aria-label="Artır">+</button></div></div>
+      <div class="days"><b>${esc(a)}</b><small>${esc(b)}</small></div></div>`}).join('')
+    :`<div class="empty">${items.length?'Bu filtrede ürün yok.':'Henüz ürün yok.<br>Aşağıdan <b>Barkod okut</b> ile başla.'}</div>`;
+}
+
+function quick(){
+  const t=today(),opts=[['+1 ay',30],['+3 ay',91],['+6 ay',182],['+1 yıl',365]];
+  $('quick').innerHTML=opts.map(([l,d])=>{const x=new Date(t);x.setDate(x.getDate()+d);return `<button type="button" data-d="${iso(x)}">${l}</button>`}).join('');
+}
+
+function openForm(it,barkod){
+  editId=it?.id||null;tok++;
+  $('fTitle').textContent=it?'Ürünü düzenle':'Ürün ekle';
+  $('fDel').style.display=it?'':'none';
+  $('fBarkod').value=it?.barkod||barkod||'';
+  $('fMarka').value=it?.marka||'';$('fAd').value=it?.ad||'';$('fGram').value=it?.gram||'';
+  $('fSkt').value=it?.skt||'';$('fAdet').value=it?.adet||1;$('fHint').textContent='';
+  quick();$('sheet').classList.add('open');
+  if(!it&&barkod)fill(barkod);
+}
+const closeForm=()=>{$('sheet').classList.remove('open');editId=null};
+
+let tok=0;
+async function fill(code){
+  const my=++tok;
+  const k=katalog[code];
+  if(k){$('fMarka').value=k.marka||'';$('fAd').value=k.ad||'';$('fGram').value=k.gram||'';$('fHint').textContent='Daha önce kaydedilmiş ürün, bilgiler dolduruldu. Sadece SKT gir.';return}
+  $('fHint').textContent='İnternette aranıyor…';
+  try{
+    const c=new AbortController();setTimeout(()=>c.abort(),5000);
+    const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,product_name_tr,brands,quantity`,{signal:c.signal});
+    const j=await r.json();
+    if(my!==tok||$('fBarkod').value!==code)return;
+    if(j.status===1&&j.product){
+      const p=j.product;
+      if(!$('fMarka').value)$('fMarka').value=(p.brands||'').split(',')[0].trim();
+      if(!$('fAd').value)$('fAd').value=p.product_name_tr||p.product_name||'';
+      if(!$('fGram').value)$('fGram').value=p.quantity||'';
+      $('fHint').textContent='Bilgiler internetten geldi, kontrol et.';
+    }else $('fHint').textContent='Yeni ürün: bilgileri bir kez gir, sonraki okutmada otomatik gelir.';
+  }catch(e){if(my===tok)$('fHint').textContent='Yeni ürün: bilgileri bir kez gir, sonraki okutmada otomatik gelir.'}
+}
+
+$('form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const d={barkod:$('fBarkod').value.trim(),marka:$('fMarka').value.trim(),ad:$('fAd').value.trim(),gram:$('fGram').value.trim(),skt:$('fSkt').value,adet:Math.max(1,parseInt($('fAdet').value)||1)};
+  if(!d.ad||!d.skt)return;
+  if(editId){Object.assign(items.find(i=>i.id===editId),d)}
+  else items.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),eklendi:iso(new Date()),...d});
+  if(d.barkod)katalog[d.barkod]={marka:d.marka,ad:d.ad,gram:d.gram};
+  save();closeForm();render();
+});
+$('fDel').onclick=()=>{
+  if($('fDel').dataset.sure!=='1'){$('fDel').dataset.sure='1';$('fDel').textContent='Emin misin?';setTimeout(()=>{$('fDel').dataset.sure='';$('fDel').textContent='Sil'},3000);return}
+  items=items.filter(i=>i.id!==editId);$('fDel').dataset.sure='';$('fDel').textContent='Sil';save();closeForm();render();
+};
+$('fCancel').onclick=closeForm;
+$('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeForm()});
+$('quick').addEventListener('click',e=>{const d=e.target.dataset.d;if(d)$('fSkt').value=d});
+$('fBarkod').addEventListener('change',()=>{const c=$('fBarkod').value.trim();if(c&&!editId)fill(c)});
+$('list').addEventListener('click',e=>{
+  const el=e.target.closest('.item');if(!el)return;
+  const it=items.find(i=>i.id===el.dataset.id),q=e.target.closest('[data-q]');
+  if(!q){openForm(it);return}
+  it.adet+=Number(q.dataset.q);
+  if(it.adet<=0){
+    undoItem={...it,adet:1};items=items.filter(i=>i!==it);
+    $('toastTxt').textContent=[it.marka,it.ad].filter(Boolean).join(' ')+' bitti, listeden çıkarıldı';
+    $('toast').classList.add('open');clearTimeout(undoT);undoT=setTimeout(()=>$('toast').classList.remove('open'),6000);
+  }
+  save();render();
+});
+$('undo').onclick=()=>{if(undoItem){items.push(undoItem);undoItem=null;save();render()}$('toast').classList.remove('open')};
+document.querySelectorAll('.stat').forEach(b=>b.onclick=()=>{filter=filter===b.dataset.f?'tumu':b.dataset.f;render()});
+$('q').addEventListener('input',render);
+$('btnAdd').onclick=()=>openForm();
+
+async function startScan(target){
+  scanTarget=target;$('cam').classList.add('open');
+  try{
+    const F=Html5QrcodeSupportedFormats;
+    scanner=new Html5Qrcode('reader',{formatsToSupport:[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128,F.CODE_39,F.ITF],experimentalFeatures:{useBarCodeDetectorIfSupported:true},verbose:false});
+    await scanner.start({facingMode:'environment'},{fps:12,qrbox:(w,h)=>({width:Math.floor(w*.85),height:Math.floor(Math.min(h,w)*.4)})},code=>{
+      if(navigator.vibrate)navigator.vibrate(80);
+      stopScan().then(()=>{if(scanTarget==='form'){$('fBarkod').value=code;if(!editId)fill(code)}else openForm(null,code)});
+    },()=>{});
+  }catch(err){
+    await stopScan();
+    if(scanTarget==='form')return;
+    openForm();$('fHint').textContent='Kamera açılamadı. Ayarlar > Safari > Kamera iznini kontrol et ya da barkodu elle yaz.';
+  }
+}
+async function stopScan(){
+  try{if(scanner?.isScanning)await scanner.stop();scanner?.clear()}catch(e){}
+  scanner=null;$('cam').classList.remove('open');
+}
+$('btnScan').onclick=()=>startScan('new');
+$('fScan').onclick=()=>startScan('form');
+$('camClose').onclick=stopScan;
+
+$('bkCopy').onclick=async()=>{
+  const t=JSON.stringify({items,katalog});$('bk').value=t;
+  try{await navigator.clipboard.writeText(t);$('bkHint').textContent='Kopyalandı. WhatsApp/Notlar\'a yapıştırıp sakla.'}
+  catch(e){$('bk').select();$('bkHint').textContent='Metni seçip kopyala.'}
+};
+$('bkLoad').onclick=()=>{
+  try{const d=JSON.parse($('bk').value);if(!Array.isArray(d.items))throw 0;
+    const ids=new Set(items.map(i=>i.id));items=items.concat(d.items.filter(i=>!ids.has(i.id)));katalog={...d.katalog,...katalog};
+    save();render();$('bkHint').textContent=d.items.length+' kayıt yüklendi.'}
+  catch(e){$('bkHint').textContent='Yedek metni okunamadı.'}
+};
+
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+render();
+}
+</script>
+</body>
+</html>
