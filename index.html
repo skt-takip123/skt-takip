@@ -425,7 +425,14 @@ $('kodKes').onclick=()=>{
   $('kodKes').dataset.sure='';$('kodKes').textContent='Bağlantıyı kes';disconnect();$('syncHint').textContent='Bağlantı kesildi. Ürünler bu telefonda kaldı.';
 };
 
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+const SURUM='3';
+async function surumKontrol(){
+  try{const r=await fetch('surum.txt?t='+Date.now(),{cache:'no-store'});const v=(await r.text()).trim();
+    if(r.ok&&v&&v!==SURUM&&!$('sheet').classList.contains('open')&&!$('cam').classList.contains('open'))location.replace(location.pathname+'?v='+encodeURIComponent(v));
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();surumKontrol()}});
+surumKontrol();
 render();
 if(kod)connect(kod,false);
 }
