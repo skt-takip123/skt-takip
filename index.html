@@ -181,6 +181,10 @@ details .acts button{flex:1;font-size:14px}
       <p>Bu telefon şu koda bağlı. Diğer telefonda <b>Senkron</b>'a basıp bu kodu girmesi yeterli.</p>
       <div class="kod" id="kodGoster"></div>
       <div class="acts"><button type="button" class="sec" id="kodKopya" style="flex:1">Kodu kopyala</button><button type="button" class="del" id="kodKes">Bağlantıyı kes</button></div>
+      <h2 style="margin-top:22px">Sabah bildirimi</h2>
+      <p id="bilTxt"></p>
+      <div class="acts"><button type="button" class="pri" id="bilAc">Bildirimleri aç</button><button type="button" class="del" id="bilKapat">Bildirimleri kapat</button></div>
+      <div class="hint" id="bilHint"></div>
     </div>
     <div class="hint" id="syncHint"></div>
     <div class="acts"><button type="button" class="sec" id="syncKapat" style="flex:1">Kapat</button></div>
@@ -603,7 +607,7 @@ async function connect(k,yukle){
     save();render();
     status(snap.metadata.hasPendingWrites||snap.metadata.fromCache?'wait':'on',snap.metadata.fromCache?'Çevrimdışı':snap.metadata.hasPendingWrites?'Gönderiliyor…':'Senkron açık');
   },err));
-  unsubs.push(col('katalog').onSnapshot(snap=>{katalog={};snap.forEach(d=>katalog[d.id]=d.data());save();render()},err));
+  unsubs.push(col('katalog').onSnapshot(snap=>{katalog={};snap.forEach(d=>{if(d.id[0]!=='_')katalog[d.id]=d.data()});save();render()},err));
   syncView();return true;
 }
 function disconnect(){
@@ -614,7 +618,54 @@ function disconnect(){
 function syncView(){
   $('syncOff').style.display=kod?'none':'';$('syncOn').style.display=kod?'':'none';
   $('kodGoster').textContent=kod?fmtKod(kod):'';
+  bilView();
 }
+// ---- bildirim (her sabah .github/workflows/bildirim.yml gönderir)
+const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64u=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const bilVar=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const cihazId=async ep=>'_cihaz_'+b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ep))).slice(0,24);
+const sureli=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('Zaman aşımı, interneti kontrol et')),ms))]);
+async function abonelik(){const reg=await navigator.serviceWorker.getRegistration();return reg?reg.pushManager.getSubscription():null}
+async function bilView(){
+  const ios=/iPhone|iPad/.test(navigator.userAgent);
+  let acik=false;
+  if(bilVar())try{acik=Notification.permission==='granted'&&!!(await abonelik())}catch(e){}
+  $('bilAc').style.display=!acik&&bilVar()?'':'none';$('bilKapat').style.display=acik?'':'none';
+  $('bilTxt').textContent=acik?'Bu telefonda açık. Uygulama kapalıyken de her sabah SKT\'si geçen ve 7 gün içinde dolacak ürünler bildirilir.'
+    :bilVar()?'SKT\'si geçen ve 7 gün içinde dolacak ürünler her sabah bildirim olarak gelsin. Her telefonda ayrı açılır.'
+    :ios?'iPhone\'da bildirim için uygulamayı ana ekrandaki simgeden aç (iOS 16.4 veya üstü gerekir).':'Bu tarayıcı bildirimi desteklemiyor.';
+}
+async function bilAnahtar(){
+  // gönderim anahtarı bir kez üretilir, mağaza kodunun altında saklanır
+  const kp=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+  const yeni={pub:b64u(await crypto.subtle.exportKey('raw',kp.publicKey)),priv:(await crypto.subtle.exportKey('jwk',kp.privateKey)).d};
+  const ref=col('katalog').doc('_vapid');
+  return sureli(db.runTransaction(async t=>{const d=await t.get(ref);if(d.exists)return d.data().pub;t.set(ref,yeni);return yeni.pub}),15000);
+}
+$('bilAc').onclick=async()=>{
+  const h=t=>$('bilHint').textContent=t;
+  try{
+    const izin=await Notification.requestPermission(); // iPhone: dokunuştan hemen sonra istenmeli
+    if(izin!=='granted'){h('İzin verilmedi. Telefonun Ayarlar > Bildirimler bölümünden SKT Takip için izin ver.');return}
+    if(!db){h('Önce internete bağlan, sonra tekrar dene.');return}
+    h('Açılıyor…');$('bilAc').disabled=true;
+    const pub=await bilAnahtar(),reg=await sureli(navigator.serviceWorker.ready,10000);
+    let s=await reg.pushManager.getSubscription();
+    if(s&&(!s.options.applicationServerKey||b64u(s.options.applicationServerKey)!==pub)){await s.unsubscribe();s=null}
+    if(!s)s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:unb64u(pub)});
+    await sureli(col('katalog').doc(await cihazId(s.endpoint)).set({sub:JSON.stringify(s)}),15000);
+    await bilView();h('Açıldı.');
+    reg.showNotification('SKT Takip',{body:'Bildirimler bu telefonda açıldı.',icon:'icon.png',tag:'skt'}).catch(()=>{});
+  }catch(e){h('Açılamadı: '+(e.message||e.code||e))}
+  finally{$('bilAc').disabled=false}
+};
+async function bilKapat(){
+  const s=bilVar()?await abonelik():null;if(!s)return;
+  if(db)col('katalog').doc(await cihazId(s.endpoint)).delete().catch(()=>{});
+  await s.unsubscribe();
+}
+$('bilKapat').onclick=async()=>{try{await bilKapat();$('bilHint').textContent='Bu telefonda kapatıldı.'}catch(e){$('bilHint').textContent='Kapatılamadı.'}bilView()};
 $('btnSync').onclick=()=>{syncView();$('syncHint').textContent='';$('syncSheet').classList.add('open')};
 $('syncKapat').onclick=()=>$('syncSheet').classList.remove('open');
 $('syncSheet').addEventListener('click',e=>{if(e.target.id==='syncSheet')$('syncSheet').classList.remove('open')});
@@ -631,10 +682,10 @@ $('kodBaglan').onclick=async()=>{
 $('kodKopya').onclick=async()=>{try{await navigator.clipboard.writeText(fmtKod(kod));$('syncHint').textContent='Kod kopyalandı.'}catch(e){$('syncHint').textContent='Kodu elle yaz: '+fmtKod(kod)}};
 $('kodKes').onclick=()=>{
   if($('kodKes').dataset.sure!=='1'){$('kodKes').dataset.sure='1';$('kodKes').textContent='Emin misin?';setTimeout(()=>{$('kodKes').dataset.sure='';$('kodKes').textContent='Bağlantıyı kes'},3000);return}
-  $('kodKes').dataset.sure='';$('kodKes').textContent='Bağlantıyı kes';disconnect();$('syncHint').textContent='Bağlantı kesildi. Ürünler bu telefonda kaldı.';
+  $('kodKes').dataset.sure='';$('kodKes').textContent='Bağlantıyı kes';bilKapat().catch(()=>{}).finally(()=>{disconnect()});$('syncHint').textContent='Bağlantı kesildi. Ürünler bu telefonda kaldı.';
 };
 
-const SURUM='6';
+const SURUM='7';
 async function surumKontrol(){
   try{const r=await fetch('surum.txt?t='+Date.now(),{cache:'no-store'});const v=(await r.text()).trim();
     if(r.ok&&v&&v!==SURUM&&!$('sheet').classList.contains('open')&&!$('cam').classList.contains('open'))location.replace(location.pathname+'?v='+encodeURIComponent(v));

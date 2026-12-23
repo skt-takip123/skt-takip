@@ -1,5 +1,5 @@
 // İnternetsiz açılma: uygulama dosyalarını telefonda saklar.
-const C='skt-v6';
+const C='skt-v7';
 const DOSYALAR=['./','index.html','manifest.json','icon.png','lib/barcode-detector.js','lib/urunler.js','lib/zxing_reader.wasm',
   'fb/firebase-app-compat.js','fb/firebase-auth-compat.js','fb/firebase-firestore-compat.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(DOSYALAR)).then(()=>self.skipWaiting()))});
@@ -20,4 +20,12 @@ self.addEventListener('fetch',e=>{
     return;
   }
   e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(r=>r||fetch(e.request).then(n=>{if(n.ok){const k=n.clone();caches.open(C).then(c=>c.put(e.request,k))}return n})));
+});
+self.addEventListener('push',e=>{
+  let d={};try{d=e.data.json()}catch(x){}
+  e.waitUntil(self.registration.showNotification(d.title||'SKT Takip',{body:d.body||'Listeyi kontrol et.',icon:'icon.png',tag:'skt',renotify:true}));
+});
+self.addEventListener('notificationclick',e=>{
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(w=>w.length?w[0].focus():self.clients.openWindow('./')));
 });

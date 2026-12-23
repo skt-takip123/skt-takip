@@ -1,0 +1,27 @@
+name: Sabah bildirimi
+on:
+  schedule:
+    - cron: '23 5 * * *' # Türkiye saatiyle 08:23
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write # GitHub, 60 gün değişiklik olmayan depoda zamanlayıcıyı kapatıyor; aşağıda süre yenileniyor
+jobs:
+  gonder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock --ignore-scripts web-push@3.6.7
+      - run: node .github/bildirim.mjs
+        env:
+          MAGAZA_KODU: ${{ secrets.MAGAZA_KODU }}
+          ELLE: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+      - name: Zamanlayıcıyı açık tut
+        if: always()
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/bildirim.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
