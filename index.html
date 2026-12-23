@@ -151,6 +151,8 @@ details .acts button{flex:1;font-size:14px}
     <label for="fSkt">SKT</label>
     <input id="fSkt" type="date" required>
     <div class="quick" id="quick"></div>
+    <label for="fHat">Bildirim ne zaman başlasın?</label>
+    <select id="fHat"><option value="0">Standart (7 gün kala)</option><option value="1">1 gün kala</option><option value="2">2 gün kala</option><option value="3">3 gün kala</option><option value="5">5 gün kala</option><option value="10">10 gün kala</option><option value="15">15 gün kala</option><option value="30">30 gün kala</option></select>
     <div class="acts">
       <button type="button" class="del" id="fDel">Sil</button>
       <button type="button" class="sec" id="fCancel">Vazgeç</button>
@@ -189,6 +191,9 @@ details .acts button{flex:1;font-size:14px}
       <h2 style="margin-top:22px">Sabah bildirimi</h2>
       <p id="bilTxt"></p>
       <div class="acts"><button type="button" class="pri" id="bilAc">Bildirimleri aç</button><button type="button" class="del" id="bilKapat">Bildirimleri kapat</button></div>
+      <label for="bilBaslik">Bildirim başlığı (ikiniz için ortak)</label>
+      <input id="bilBaslik" maxlength="60" autocomplete="off" placeholder="örn. Günaydın, rafa bak!">
+      <div class="acts"><button type="button" class="sec" id="bilKaydet" style="flex:1">Başlığı kaydet</button><button type="button" class="sec" id="bilOrnek">Örnek göster</button></div>
       <div class="hint" id="bilHint"></div>
     </div>
     <div class="hint" id="syncHint"></div>
@@ -295,7 +300,7 @@ function render(){
     const gr=i.gram&&!low(i.ad).replace(/\s/g,'').includes(low(i.gram).replace(/\s/g,''))?' · '+esc(i.gram):'';
     return hd+`<div class="item ${sinif(n)}${bulunan.has(i.id)?' bul':''}" data-id="${esc(i.id)}">${f?`<img class="thumb" src="${esc(f)}" alt="">`:''}
       <div class="txt"><div class="t">${esc(bas)}${gr}</div>
-      <div class="s">SKT ${esc(trDate(i.skt))}${i.barkod?' · '+esc(i.barkod):''}</div>
+      <div class="s">SKT ${esc(trDate(i.skt))}${i.barkod?' · '+esc(i.barkod):''}${i.hat>0?' · '+Number(i.hat)+' gün kala haber':''}</div>
       <div class="qty"><button type="button" data-q="-1" aria-label="Azalt">−</button><span>${i.adet} adet</span><button type="button" data-q="1" aria-label="Artır">+</button></div></div>
       <div class="days"><b>${esc(a)}</b><small>${esc(b)}</small></div></div>`}).join('')
     :`<div class="empty">${items.length?'Bu filtrede ürün yok.':'Henüz ürün yok.<br>Aşağıdan <b>Barkod okut</b> ile başla.'}</div>`;
@@ -312,7 +317,7 @@ function openForm(it,barkod){
   $('fDel').style.display=it?'':'none';
   $('fBarkod').value=it?.barkod||barkod||'';
   $('fMarka').value=it?.marka||'';$('fAd').value=it?.ad||'';$('fGram').value=it?.gram||'';
-  $('fSkt').value=it?.skt||'';$('fAdet').value=it?.adet||1;setFoto(it?fotoOf(it):'');$('fFoto').value='';$('oneri').innerHTML='';$('fHint').textContent='';
+  $('fSkt').value=it?.skt||'';$('fHat').value=String(it?.hat||0);$('fAdet').value=it?.adet||1;setFoto(it?fotoOf(it):'');$('fFoto').value='';$('oneri').innerHTML='';$('fHint').textContent='';
   quick();$('sheet').classList.add('open');
   if(!it&&barkod)fill(barkod);
 }
@@ -370,7 +375,7 @@ async function resimGetir(url){
 async function fill(code){
   const my=++tok,bos=()=>!$('fAd').value;
   const k=katalog[code];
-  if(k){if(!curFoto)setFoto(k.foto);$('fMarka').value=k.marka||'';$('fAd').value=k.ad||'';$('fGram').value=k.gram||'';$('fHint').textContent='Daha önce kaydedilmiş ürün, bilgiler dolduruldu. Sadece SKT gir.';return}
+  if(k){if(!curFoto)setFoto(k.foto);$('fMarka').value=k.marka||'';$('fAd').value=k.ad||'';$('fGram').value=k.gram||'';$('fHat').value=String(k.hat||0);$('fHint').textContent='Daha önce kaydedilmiş ürün, bilgiler dolduruldu. Sadece SKT gir.';return}
   const l=kutup[code];
   let tahmin='';
   if(l){$('fMarka').value=l.marka||'';$('fAd').value=l.ad||'';$('fGram').value=l.gram||qtyOf(l.ad);$('fHint').textContent='Ürün kütüphaneden geldi. SKT gir.'}
@@ -418,11 +423,11 @@ kutupSay();
 
 $('form').addEventListener('submit',e=>{
   e.preventDefault();
-  const d={barkod:$('fBarkod').value.trim(),marka:$('fMarka').value.trim(),ad:$('fAd').value.trim(),gram:$('fGram').value.trim(),skt:$('fSkt').value,adet:Math.max(1,parseInt($('fAdet').value)||1)};
+  const d={barkod:$('fBarkod').value.trim(),marka:$('fMarka').value.trim(),ad:$('fAd').value.trim(),gram:$('fGram').value.trim(),skt:$('fSkt').value,hat:Number($('fHat').value)||0,adet:Math.max(1,parseInt($('fAdet').value)||1)};
   if(!d.ad||!d.skt)return;
-  const it=editId?{...items.find(i=>i.id===editId),...d}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),eklendi:iso(new Date()),...d};
   d.foto=d.barkod?null:(curFoto||null);
-  if(d.barkod)store.kat(d.barkod,{marka:d.marka,ad:d.ad,gram:d.gram,foto:curFoto||null});
+  const it=editId?{...items.find(i=>i.id===editId),...d}:{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),eklendi:iso(new Date()),...d};
+  if(d.barkod)store.kat(d.barkod,{marka:d.marka,ad:d.ad,gram:d.gram,hat:d.hat,foto:curFoto||null});
   store.put(it);closeForm();
 });
 $('fDel').onclick=()=>{
@@ -625,7 +630,7 @@ async function connect(k,yukle){
     save();render();
     status(snap.metadata.hasPendingWrites||snap.metadata.fromCache?'wait':'on',snap.metadata.fromCache?'Çevrimdışı':snap.metadata.hasPendingWrites?'Gönderiliyor…':'Senkron açık');
   },err));
-  unsubs.push(col('katalog').onSnapshot(snap=>{katalog={};snap.forEach(d=>{if(d.id[0]!=='_')katalog[d.id]=d.data()});save();render()},err));
+  unsubs.push(col('katalog').onSnapshot(snap=>{katalog={};baslik='';snap.forEach(d=>{if(d.id[0]!=='_')katalog[d.id]=d.data();else if(d.id==='_ayar')baslik=d.data().baslik||''});if(document.activeElement!==$('bilBaslik'))$('bilBaslik').value=baslik;save();render()},err));
   syncView();return true;
 }
 function disconnect(){
@@ -645,13 +650,14 @@ const bilVar=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notific
 const cihazId=async ep=>'_cihaz_'+b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ep))).slice(0,24);
 const sureli=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('Zaman aşımı, interneti kontrol et')),ms))]);
 async function abonelik(){const reg=await navigator.serviceWorker.getRegistration();return reg?reg.pushManager.getSubscription():null}
+let baslik='';
 async function bilView(){
   const ios=/iPhone|iPad/.test(navigator.userAgent);
   let acik=false;
   if(bilVar())try{acik=Notification.permission==='granted'&&!!(await abonelik())}catch(e){}
-  $('bilAc').style.display=!acik&&bilVar()?'':'none';$('bilKapat').style.display=acik?'':'none';
-  $('bilTxt').textContent=acik?'Bu telefonda açık. Uygulama kapalıyken de her sabah SKT\'si geçen ve 7 gün içinde dolacak ürünler bildirilir.'
-    :bilVar()?'SKT\'si geçen ve 7 gün içinde dolacak ürünler her sabah bildirim olarak gelsin. Her telefonda ayrı açılır.'
+  $('bilAc').style.display=!acik&&bilVar()?'':'none';$('bilKapat').style.display=$('bilOrnek').style.display=acik?'':'none';
+  $('bilTxt').textContent=acik?'Bu telefonda açık. Uygulama kapalıyken de her sabah SKT\'si geçen ve yaklaşan ürünler bildirilir.'
+    :bilVar()?'SKT\'si geçen ve yaklaşan ürünler her sabah bildirim olarak gelsin. Her telefonda ayrı açılır.'
     :ios?'iPhone\'da bildirim için uygulamayı ana ekrandaki simgeden aç (iOS 16.4 veya üstü gerekir).':'Bu tarayıcı bildirimi desteklemiyor.';
 }
 async function bilAnahtar(){
@@ -678,6 +684,18 @@ $('bilAc').onclick=async()=>{
   }catch(e){h('Açılamadı: '+(e.message||e.code||e))}
   finally{$('bilAc').disabled=false}
 };
+$('bilKaydet').onclick=async()=>{
+  const v=$('bilBaslik').value.trim(),h=t=>$('bilHint').textContent=t;
+  if(!db)return;
+  try{h('Kaydediliyor…');await sureli(col('katalog').doc('_ayar').set({baslik:v},{merge:true}),15000);h(v?'Başlık kaydedildi.':'Standart başlığa dönüldü.')}
+  catch(e){h('Kaydedilemedi: '+(e.message||e.code))}
+};
+$('bilOrnek').onclick=async()=>{
+  try{const reg=await sureli(navigator.serviceWorker.ready,10000);
+    await reg.showNotification($('bilBaslik').value.trim()||"2 ürünün SKT'si yaklaşıyor",{body:'Örnek: Eker Ayran (3 adet): yarın\nÖrnek: Pınar Labne (1 adet): 2 gün',icon:'icon.png',tag:'skt',renotify:true});
+    $('bilHint').textContent='Örnek bildirim gönderildi.'}
+  catch(e){$('bilHint').textContent='Gösterilemedi: '+(e.message||e)}
+};
 async function bilKapat(){
   const s=bilVar()?await abonelik():null;if(!s)return;
   if(db)col('katalog').doc(await cihazId(s.endpoint)).delete().catch(()=>{});
@@ -703,7 +721,7 @@ $('kodKes').onclick=()=>{
   $('kodKes').dataset.sure='';$('kodKes').textContent='Bağlantıyı kes';bilKapat().catch(()=>{}).finally(()=>{disconnect()});$('syncHint').textContent='Bağlantı kesildi. Ürünler bu telefonda kaldı.';
 };
 
-const SURUM='8';
+const SURUM='9';
 async function surumKontrol(){
   try{const r=await fetch('surum.txt?t='+Date.now(),{cache:'no-store'});const v=(await r.text()).trim();
     if(r.ok&&v&&v!==SURUM&&!$('sheet').classList.contains('open')&&!$('cam').classList.contains('open'))location.replace(location.pathname+'?v='+encodeURIComponent(v));

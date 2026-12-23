@@ -47,11 +47,13 @@ try {
     console.log('::warning::Bildirimi açmış telefon yok (ya da mağaza kodu yanlış).');
   } else {
     const bugun = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
-    const urunler = (await listele('urunler', ['ad', 'marka', 'skt', 'adet']))
+    const urunler = (await listele('urunler', ['ad', 'marka', 'skt', 'adet', 'hat']))
       .filter(u => /^\d{4}-\d\d-\d\d$/.test(u.skt || ''))
       .map(u => ({ ...u, n: Math.round((Date.parse(u.skt) - Date.parse(bugun)) / 864e5) }))
-      .filter(u => u.n <= 7).sort((a, b) => a.n - b.n);
+      .filter(u => u.n <= (u.hat > 0 ? u.hat : 7)) // ürüne özel gün, yoksa 7
+      .sort((a, b) => a.n - b.n);
     const gecen = urunler.filter(u => u.n < 0).length, yakin = urunler.length - gecen;
+    const baslik = (await iste('/katalog/_ayar'))?.fields?.baslik?.stringValue?.trim().slice(0, 60);
     let mesaj = null;
     if (urunler.length) {
       const ne = n => n < 0 ? `${-n} gün geçti` : n === 0 ? 'bugün son gün' : n === 1 ? 'yarın' : `${n} gün`;
@@ -59,8 +61,10 @@ try {
       const isim = u => kucuk(u.ad).includes(kucuk(u.marka)) ? u.ad : `${u.marka} ${u.ad}`;
       const satir = urunler.slice(0, 5).map(u => `${isim(u).slice(0, 60)} (${u.adet > 0 ? u.adet : 1} adet): ${ne(u.n)}`);
       if (urunler.length > 5) satir.push(`ve ${urunler.length - 5} ürün daha`);
-      mesaj = { title: [gecen && `${gecen} ürünün SKT'si geçti`, yakin && `${yakin} ürün 7 gün içinde doluyor`].filter(Boolean).join(', '), body: satir.join('\n') };
-    } else if (elle) mesaj = { title: 'SKT Takip', body: 'Bildirimler çalışıyor. 7 gün içinde SKT\'si dolacak ürün yok.' };
+      const ozet = [gecen && `${gecen} ürünün SKT'si geçti`, yakin && `${yakin} ürünün SKT'si yaklaşıyor`].filter(Boolean).join(', ');
+      if (baslik) satir.unshift(ozet);
+      mesaj = { title: baslik || ozet, body: satir.join('\n') };
+    } else if (elle) mesaj = { title: baslik || 'SKT Takip', body: 'Bildirimler çalışıyor. Bugün haber verilecek ürün yok.' };
     if (!mesaj) console.log('Yaklaşan SKT yok, bildirim gerekmedi.');
     else {
       const vapidDetails = { subject: 'https://skt-takip123.github.io/skt-takip/', publicKey: v.pub.stringValue, privateKey: v.priv.stringValue };
