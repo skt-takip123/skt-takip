@@ -92,6 +92,10 @@ label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
 .grp:first-child{margin-top:4px}.grp span{font-size:13px;font-weight:400;color:var(--mute)}
 .grp.k0{color:var(--red)}
 .bar .sec{flex:none;min-height:46px}
+.oneri{display:flex;flex-direction:column;gap:6px;margin-top:6px}.oneri:empty{display:none}
+.oneri button{min-height:44px;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);padding:6px 12px;font-size:15px;display:flex;justify-content:space-between;gap:10px}
+.oneri button b{font-weight:600}.oneri button span{color:var(--mute);flex:none}
+.oneri small{color:var(--mute);font-size:13px}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .quick button{min-height:36px;padding:0 10px;font-size:14px;background:var(--card);color:var(--ink);border:1px solid var(--line)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}.top h1{margin:0}
@@ -133,7 +137,8 @@ details .acts button{flex:1;font-size:14px}
     <label for="fMarka">Marka</label>
     <input id="fMarka" autocomplete="off">
     <label for="fAd">Ürün ismi</label>
-    <input id="fAd" autocomplete="off" required>
+    <input id="fAd" autocomplete="off" required placeholder="Yaz ya da aşağıdan seç">
+    <div class="oneri" id="oneri"></div>
     <label for="fGram">Gramaj</label>
     <input id="fGram" autocomplete="off" placeholder="örn. 500 g, 1 L">
     <label for="fAdet">Adet</label>
@@ -205,6 +210,7 @@ details .acts button{flex:1;font-size:14px}
 </div>
 
 <script src="lib/barcode-detector.js"></script>
+<script src="lib/urunler.js"></script>
 <script src="fb/firebase-app-compat.js"></script>
 <script src="fb/firebase-auth-compat.js"></script>
 <script src="fb/firebase-firestore-compat.js"></script>
@@ -285,13 +291,36 @@ function openForm(it,barkod){
   $('fDel').style.display=it?'':'none';
   $('fBarkod').value=it?.barkod||barkod||'';
   $('fMarka').value=it?.marka||'';$('fAd').value=it?.ad||'';$('fGram').value=it?.gram||'';
-  $('fSkt').value=it?.skt||'';$('fAdet').value=it?.adet||1;setFoto(it?fotoOf(it):'');$('fFoto').value='';$('fHint').textContent='';
+  $('fSkt').value=it?.skt||'';$('fAdet').value=it?.adet||1;setFoto(it?fotoOf(it):'');$('fFoto').value='';$('oneri').innerHTML='';$('fHint').textContent='';
   quick();$('sheet').classList.add('open');
   if(!it&&barkod)fill(barkod);
 }
 const closeForm=()=>{$('sheet').classList.remove('open');editId=null};
 
 let tok=0;
+const trn=t=>(t||'').toLocaleLowerCase('tr').replace(/[çğıöşüâî]/g,c=>({ç:'c',ğ:'g',ı:'i',ö:'o',ş:'s',ü:'u',â:'a',î:'i'}[c]));
+function havuz(){
+  const m=new Map();
+  for(const k of Object.values(katalog))if(k&&k.ad)m.set(trn(k.marka+'|'+k.ad+'|'+k.gram),[k.marka||'',k.ad,k.gram||'']);
+  for(const x of (window.HAZIR_URUNLER||[]))m.set(trn(x.join('|')),x);
+  return [...m.values()];
+}
+function oneriGoster(){
+  const q=trn($('fAd').value).trim(),mk=trn($('fMarka').value).trim();
+  if(!q&&!mk||editId){$('oneri').innerHTML='';return}
+  const kel=q.split(/\s+/).filter(Boolean);
+  const bul=havuz().filter(([m,a])=>{const t=trn(m+' '+a);return (!mk||trn(m).startsWith(mk)||trn(m).includes(mk))&&kel.every(k=>t.includes(k))}).slice(0,q?8:12);
+  const tam=bul.length===1&&trn(bul[0][1])===q;
+  $('oneri').innerHTML=bul.length&&!tam?'<small>Dokunarak seç:</small>'+bul.map(([m,a,g])=>`<button type="button" data-m="${esc(m)}" data-a="${esc(a)}" data-g="${esc(g)}"><b>${esc(m)} ${esc(a)}</b><span>${esc(g)}</span></button>`).join(''):'';
+}
+$('fAd').addEventListener('input',oneriGoster);$('fMarka').addEventListener('input',oneriGoster);
+$('oneri').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('fMarka').value=b.dataset.m;$('fAd').value=b.dataset.a;if(b.dataset.g)$('fGram').value=b.dataset.g;$('oneri').innerHTML='';$('fHint').textContent=b.dataset.g?'Seçildi. SKT gir.':'Seçildi. Gramajı yaz, SKT gir.';tok++});
+function markaTahmin(code){
+  if(!/^\d{8,}$/.test(code))return '';
+  const on=code.slice(0,7);
+  for(const [b,k] of Object.entries(katalog))if(b.slice(0,7)===on&&k.marka)return k.marka;
+  return (window.MARKA_ONEK||{})[on]||'';
+}
 // ---- ürün kütüphanesi: ortak katalog > toplu eklenen liste > internet
 const KUT='skt-kutuphane-v1';
 let kutup={};try{kutup=JSON.parse(localStorage.getItem(KUT))||{}}catch(e){}
@@ -322,18 +351,23 @@ async function fill(code){
   const k=katalog[code];
   if(k){if(!curFoto)setFoto(k.foto);$('fMarka').value=k.marka||'';$('fAd').value=k.ad||'';$('fGram').value=k.gram||'';$('fHint').textContent='Daha önce kaydedilmiş ürün, bilgiler dolduruldu. Sadece SKT gir.';return}
   const l=kutup[code];
+  let tahmin='';
   if(l){$('fMarka').value=l.marka||'';$('fAd').value=l.ad||'';$('fGram').value=l.gram||qtyOf(l.ad);$('fHint').textContent='Ürün kütüphaneden geldi. SKT gir.'}
-  else $('fHint').textContent='İnternette aranıyor…';
+  else{
+    tahmin=markaTahmin(code);
+    if(tahmin&&!$('fMarka').value){$('fMarka').value=tahmin;oneriGoster()}
+    $('fHint').textContent=tahmin?`Marka barkoddan bulundu: ${tahmin}. Aşağıdan ürünü seç (internette de aranıyor…)`:'İnternette aranıyor…';
+  }
   try{
     const c=new AbortController();setTimeout(()=>c.abort(),8000);
     const p=await internettenAra(code,c.signal);
     if(my!==tok||$('fBarkod').value!==code)return;
     if(!$('fMarka').value)$('fMarka').value=p.marka;
-    if(bos())$('fAd').value=p.ad;
+    if(bos()){$('fAd').value=p.ad;$('oneri').innerHTML=''}
     if(!$('fGram').value)$('fGram').value=p.gram;
     if(!l)$('fHint').textContent='Bilgiler internetten geldi, kontrol et.';
     if(!curFoto&&p.resim){resimGetir(p.resim).then(f=>{if(my===tok&&!curFoto)setFoto(f)}).catch(()=>{})}
-  }catch(e){if(my===tok&&!l)$('fHint').textContent='Bulunamadı: bilgileri bir kez gir, sonraki okutmada ikiniz için de otomatik gelir.'}
+  }catch(e){if(my===tok&&!l)$('fHint').textContent=tahmin?`Marka: ${tahmin}. Aşağıdan ürünü seç ya da ismi yaz. Bir kez kaydedince sonraki okutmada otomatik gelir.`:'Bulunamadı: ismi yazmaya başla, listeden seç. Bir kez kaydedince sonraki okutmada otomatik gelir.'}
 }
 function kutupKaydet(){try{localStorage.setItem(KUT,JSON.stringify(kutup));return true}catch(e){return false}}
 function kutupSay(){const n=Object.keys(kutup).length;$('ktHint').textContent=n?`Kütüphanede ${n} ürün var.`:''}
@@ -600,7 +634,7 @@ $('kodKes').onclick=()=>{
   $('kodKes').dataset.sure='';$('kodKes').textContent='Bağlantıyı kes';disconnect();$('syncHint').textContent='Bağlantı kesildi. Ürünler bu telefonda kaldı.';
 };
 
-const SURUM='5';
+const SURUM='6';
 async function surumKontrol(){
   try{const r=await fetch('surum.txt?t='+Date.now(),{cache:'no-store'});const v=(await r.text()).trim();
     if(r.ok&&v&&v!==SURUM&&!$('sheet').classList.contains('open')&&!$('cam').classList.contains('open'))location.replace(location.pathname+'?v='+encodeURIComponent(v));

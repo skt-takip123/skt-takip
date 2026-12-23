@@ -1,6 +1,6 @@
 // İnternetsiz açılma: uygulama dosyalarını telefonda saklar.
-const C='skt-v5';
-const DOSYALAR=['./','index.html','manifest.json','icon.png','lib/barcode-detector.js','lib/zxing_reader.wasm',
+const C='skt-v6';
+const DOSYALAR=['./','index.html','manifest.json','icon.png','lib/barcode-detector.js','lib/urunler.js','lib/zxing_reader.wasm',
   'fb/firebase-app-compat.js','fb/firebase-auth-compat.js','fb/firebase-firestore-compat.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(DOSYALAR)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
