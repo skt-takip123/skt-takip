@@ -153,6 +153,13 @@ details .acts button{flex:1;font-size:14px}
       <div class="acts"><button type="button" class="sec" id="bkCopy">Yedeği kopyala</button><button type="button" class="sec" id="bkLoad">Yapıştırılanı yükle</button></div>
       <div class="hint" id="bkHint"></div>
     </details>
+    <details>
+      <summary>Ürün kütüphanesi: toplu ekle</summary>
+      <p>Marketin kasa programından ya da Excel'den ürün listesini kopyalayıp buraya yapıştır. Her satırda <b>barkod, ürün adı, gramaj</b> olsun (gramaj ve marka isteğe bağlı). Barkod okutunca bilgiler buradan gelir. Liste sadece bu telefona kaydedilir, diğer telefonda da ayrıca yapıştırın.</p>
+      <textarea id="kt" placeholder="8691316523523	Eker Süzme Yoğurt	500 g&#10;8696425016300;Lezita Piliç Şinitzel;700 g"></textarea>
+      <div class="acts"><button type="button" class="sec" id="ktEkle">Kütüphaneye ekle</button><button type="button" class="sec" id="ktSil">Kütüphaneyi temizle</button></div>
+      <div class="hint" id="ktHint"></div>
+    </details>
   </form>
 </div>
 
@@ -285,25 +292,74 @@ function openForm(it,barkod){
 const closeForm=()=>{$('sheet').classList.remove('open');editId=null};
 
 let tok=0;
+// ---- ürün kütüphanesi: ortak katalog > toplu eklenen liste > internet
+const KUT='skt-kutuphane-v1';
+let kutup={};try{kutup=JSON.parse(localStorage.getItem(KUT))||{}}catch(e){}
+const QTY=/(\d+(?:[.,]\d+)?)\s*(kg|gr|g|ml|cl|lt|l)\b\.?/i;
+const qtyOf=t=>{const m=(t||'').match(QTY);return m?m[1]+' '+m[2].toLowerCase().replace(/^gr$/,'g').replace(/^lt$/,'L').replace(/^l$/,'L'):''};
+const duzelt=t=>{t=(t||'').replace(/\s+/g,' ').trim();if(t&&(t===t.toLocaleLowerCase('tr')||t===t.toLocaleUpperCase('tr')))t=t.toLocaleLowerCase('tr').replace(/(^|[\s(/-])(\p{L})/gu,(m,a,c)=>a+c.toLocaleUpperCase('tr'));return t};
+const KAYNAK=['https://world.openfoodfacts.org','https://world.openproductsfacts.org','https://world.openbeautyfacts.org','https://world.openpetfoodfacts.org'];
+const ALAN='product_name,product_name_tr,generic_name_tr,generic_name,brands,quantity,product_quantity,product_quantity_unit,image_front_small_url,image_front_url';
+async function internettenAra(code,signal){
+  const tek=async base=>{
+    const r=await fetch(`${base}/api/v2/product/${encodeURIComponent(code)}.json?fields=${ALAN}`,{signal});
+    const j=await r.json(),p=j&&j.status===1&&j.product;
+    const ad=p&&(p.product_name_tr||p.product_name||p.generic_name_tr||p.generic_name);
+    if(!ad)throw 0;
+    return {ad:duzelt(ad),marka:duzelt((p.brands||'').split(',')[0]),gram:(p.quantity||'').trim()||(p.product_quantity?p.product_quantity+' '+(p.product_quantity_unit||'g'):'')||qtyOf(ad),resim:p.image_front_url||p.image_front_small_url||''};
+  };
+  return Promise.any(KAYNAK.map(tek));
+}
+async function resimGetir(url){
+  const r=await fetch(url);if(!r.ok)throw 0;
+  const img=await createImageBitmap(await r.blob()),sc=Math.min(1,480/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.72);
+}
 async function fill(code){
-  const my=++tok;
+  const my=++tok,bos=()=>!$('fAd').value;
   const k=katalog[code];
   if(k){if(!curFoto)setFoto(k.foto);$('fMarka').value=k.marka||'';$('fAd').value=k.ad||'';$('fGram').value=k.gram||'';$('fHint').textContent='Daha önce kaydedilmiş ürün, bilgiler dolduruldu. Sadece SKT gir.';return}
-  $('fHint').textContent='İnternette aranıyor…';
+  const l=kutup[code];
+  if(l){$('fMarka').value=l.marka||'';$('fAd').value=l.ad||'';$('fGram').value=l.gram||qtyOf(l.ad);$('fHint').textContent='Ürün kütüphaneden geldi. SKT gir.'}
+  else $('fHint').textContent='İnternette aranıyor…';
   try{
-    const c=new AbortController();setTimeout(()=>c.abort(),5000);
-    const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,product_name_tr,brands,quantity`,{signal:c.signal});
-    const j=await r.json();
+    const c=new AbortController();setTimeout(()=>c.abort(),8000);
+    const p=await internettenAra(code,c.signal);
     if(my!==tok||$('fBarkod').value!==code)return;
-    if(j.status===1&&j.product){
-      const p=j.product;
-      if(!$('fMarka').value)$('fMarka').value=(p.brands||'').split(',')[0].trim();
-      if(!$('fAd').value)$('fAd').value=p.product_name_tr||p.product_name||'';
-      if(!$('fGram').value)$('fGram').value=p.quantity||'';
-      $('fHint').textContent='Bilgiler internetten geldi, kontrol et.';
-    }else $('fHint').textContent='Yeni ürün: bilgileri bir kez gir, sonraki okutmada otomatik gelir.';
-  }catch(e){if(my===tok)$('fHint').textContent='Yeni ürün: bilgileri bir kez gir, sonraki okutmada otomatik gelir.'}
+    if(!$('fMarka').value)$('fMarka').value=p.marka;
+    if(bos())$('fAd').value=p.ad;
+    if(!$('fGram').value)$('fGram').value=p.gram;
+    if(!l)$('fHint').textContent='Bilgiler internetten geldi, kontrol et.';
+    if(!curFoto&&p.resim){resimGetir(p.resim).then(f=>{if(my===tok&&!curFoto)setFoto(f)}).catch(()=>{})}
+  }catch(e){if(my===tok&&!l)$('fHint').textContent='Bulunamadı: bilgileri bir kez gir, sonraki okutmada ikiniz için de otomatik gelir.'}
 }
+function kutupKaydet(){try{localStorage.setItem(KUT,JSON.stringify(kutup));return true}catch(e){return false}}
+function kutupSay(){const n=Object.keys(kutup).length;$('ktHint').textContent=n?`Kütüphanede ${n} ürün var.`:''}
+$('ktEkle').onclick=()=>{
+  let n=0,hata=0;
+  for(const satir of $('kt').value.split(/\r?\n/)){
+    if(!satir.trim())continue;
+    let h=satir.split(/\t|;|\|/);if(h.length<2)h=satir.split(',');
+    h=h.map(x=>x.replace(/^["'\s]+|["'\s]+$/g,'')).filter(Boolean);
+    const bi=h.findIndex(x=>/^\d{8,14}$/.test(x));
+    if(bi<0){hata++;continue}
+    const kalan2=h.filter((x,i)=>i!==bi&&!/^\d+([.,]\d+)?$/.test(x)),ad=duzelt(kalan2.shift()||'');
+    if(!ad){hata++;continue}
+    let gram='',marka='';
+    for(const x of kalan2){if(!gram&&QTY.test(x)&&x.length<15)gram=qtyOf(x)||x;else if(!marka)marka=duzelt(x)}
+    kutup[h[bi]]={ad,gram:gram||qtyOf(ad),marka};n++;
+  }
+  const ok=kutupKaydet();
+  $('ktHint').textContent=ok?`${n} ürün eklendi${hata?`, ${hata} satır okunamadı`:''}. Kütüphanede toplam ${Object.keys(kutup).length} ürün var.`:'Liste çok büyük, telefona sığmadı. Daha küçük parçalar halinde dene.';
+  if(ok)$('kt').value='';
+};
+$('ktSil').onclick=()=>{
+  if($('ktSil').dataset.sure!=='1'){$('ktSil').dataset.sure='1';$('ktSil').textContent='Emin misin?';setTimeout(()=>{$('ktSil').dataset.sure='';$('ktSil').textContent='Kütüphaneyi temizle'},3000);return}
+  kutup={};kutupKaydet();$('ktSil').dataset.sure='';$('ktSil').textContent='Kütüphaneyi temizle';kutupSay();
+};
+kutupSay();
 
 $('form').addEventListener('submit',e=>{
   e.preventDefault();
@@ -544,7 +600,7 @@ $('kodKes').onclick=()=>{
   $('kodKes').dataset.sure='';$('kodKes').textContent='Bağlantıyı kes';disconnect();$('syncHint').textContent='Bağlantı kesildi. Ürünler bu telefonda kaldı.';
 };
 
-const SURUM='4';
+const SURUM='5';
 async function surumKontrol(){
   try{const r=await fetch('surum.txt?t='+Date.now(),{cache:'no-store'});const v=(await r.text()).trim();
     if(r.ok&&v&&v!==SURUM&&!$('sheet').classList.contains('open')&&!$('cam').classList.contains('open'))location.replace(location.pathname+'?v='+encodeURIComponent(v));
