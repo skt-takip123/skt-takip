@@ -92,6 +92,11 @@ label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
 .grp:first-child{margin-top:4px}.grp span{font-size:13px;font-weight:400;color:var(--mute)}
 .grp.k0{color:var(--red)}
 .bar .sec{flex:none;min-height:46px}
+.ara{position:relative;flex:1;min-width:0}.ara input{padding-right:52px;text-overflow:ellipsis}
+.ara button{position:absolute;right:1px;top:1px;bottom:1px;width:48px;min-height:0;padding:0;background:none;border:0;color:var(--ink);display:flex;align-items:center;justify-content:center}
+.ara svg{width:24px;height:24px}
+.item.bul{box-shadow:0 0 0 3px var(--red)}
+@media(prefers-reduced-motion:no-preference){.item.bul{animation:bul .6s ease-in-out 5 alternate}@keyframes bul{from{box-shadow:0 0 0 0 transparent}to{box-shadow:0 0 0 3px var(--red);background:color-mix(in srgb,var(--red) 28%,var(--card))}}}
 .oneri{display:flex;flex-direction:column;gap:6px;margin-top:6px}.oneri:empty{display:none}
 .oneri button{min-height:44px;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);padding:6px 12px;font-size:15px;display:flex;justify-content:space-between;gap:10px}
 .oneri button b{font-weight:600}.oneri button span{color:var(--mute);flex:none}
@@ -118,7 +123,7 @@ details .acts button{flex:1;font-size:14px}
     <button class="stat on" data-f="tumu"><b id="nT">0</b><span>Toplam ürün</span><i id="aT">0 adet</i></button>
   </div>
 </header>
-<div class="bar"><input id="q" type="search" placeholder="Ara: ürün, marka, barkod" autocomplete="off"><button type="button" class="sec" id="btnShare">Paylaş</button></div>
+<div class="bar"><div class="ara"><input id="q" type="search" placeholder="Ürün ya da marka ara" autocomplete="off"><button type="button" id="btnAra" aria-label="Barkod okutarak ara"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7.5 8v8M11 8v8M14 8v8M16.8 8v8"/></svg></button></div><button type="button" class="sec" id="btnShare">Paylaş</button></div>
 <main id="list"></main>
 
 <div class="fab">
@@ -199,7 +204,7 @@ details .acts button{flex:1;font-size:14px}
   <div class="view">
     <video id="vid" playsinline muted autoplay></video>
     <div class="mask"><div class="win" id="win"><i class="laser"></i></div></div>
-    <div class="top">Barkodu çerçeveye yatay tut · 15–25 cm</div>
+    <div class="top" id="camTop">Barkodu çerçeveye yatay tut · 15–25 cm</div>
     <div class="ctl">
       <button type="button" id="camTorch" aria-label="Fener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></button>
       <button type="button" id="camZoom" aria-label="Yakınlaştır">2x</button>
@@ -251,6 +256,18 @@ const okFoto=f=>typeof f==='string'&&f.startsWith('data:image/')?f:'';
 const fotoOf=i=>okFoto(i.foto)||okFoto(katalog[i.barkod]?.foto);
 let curFoto='';
 function setFoto(f){curFoto=okFoto(f);$('fFotoImg').src=curFoto||'';$('fFotoBox').classList.toggle('has',!!curFoto);$('fFotoX').classList.toggle('on',!!curFoto)}
+// ---- barkodla arama: ürün listedeyse ona kay ve yakıp söndür, değilse ekleme sayfasını aç
+let bulunan=new Set(),bulT=0;
+const sade=c=>(c||'').trim().replace(/^0+/,''); // aynı ürün UPC (12) ya da EAN (13) okunabilir
+function barkodAra(code){
+  const es=items.filter(i=>i.barkod&&sade(i.barkod)===sade(code)).sort((a,b)=>a.skt.localeCompare(b.skt));
+  if(!es.length){openForm(null,code);return}
+  $('q').value='';filter='tumu';bulunan=new Set(es.map(i=>i.id));render();
+  document.querySelector('.item.bul').scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+  if(es.length>1)toast(`Bu üründen ${es.length} ayrı SKT kayıtlı`);
+  clearTimeout(bulT);bulT=setTimeout(()=>{bulunan=new Set();document.querySelectorAll('.item.bul').forEach(e=>e.classList.remove('bul'))},4000);
+}
+
 function render(){
   const q=$('q').value.trim().toLocaleLowerCase('tr');
   const sorted=[...items].sort((a,b)=>a.skt.localeCompare(b.skt));
@@ -276,7 +293,7 @@ function render(){
     const hd=gt!==son?(son=gt,`<h3 class="grp ${gk}">${gt}<span>${say[gt][0]} ürün · ${say[gt][1]} adet</span></h3>`):'';
     const f=fotoOf(i),low=x=>(x||'').toLocaleLowerCase('tr'),bas=low(i.ad).includes(low(i.marka))?i.ad:[i.marka,i.ad].filter(Boolean).join(' ');
     const gr=i.gram&&!low(i.ad).replace(/\s/g,'').includes(low(i.gram).replace(/\s/g,''))?' · '+esc(i.gram):'';
-    return hd+`<div class="item ${sinif(n)}" data-id="${esc(i.id)}">${f?`<img class="thumb" src="${esc(f)}" alt="">`:''}
+    return hd+`<div class="item ${sinif(n)}${bulunan.has(i.id)?' bul':''}" data-id="${esc(i.id)}">${f?`<img class="thumb" src="${esc(f)}" alt="">`:''}
       <div class="txt"><div class="t">${esc(bas)}${gr}</div>
       <div class="s">SKT ${esc(trDate(i.skt))}${i.barkod?' · '+esc(i.barkod):''}</div>
       <div class="qty"><button type="button" data-q="-1" aria-label="Azalt">−</button><span>${i.adet} adet</span><button type="button" data-q="1" aria-label="Artır">+</button></div></div>
@@ -475,7 +492,7 @@ function beep(){
 }
 const camMsg=t=>$('camMsg').textContent=t;
 async function startScan(target){
-  scanTarget=target;seen={};zoomed=false;torchOn=false;
+  scanTarget=target;$('camTop').textContent=target==='ara'?'Aramak için barkodu okut':'Barkodu çerçeveye yatay tut · 15–25 cm';seen={};zoomed=false;torchOn=false;
   try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
   $('cam').classList.add('open');$('win').classList.remove('ok');camMsg('Kamera açılıyor…');
   $('camTorch').classList.remove('on','act');$('camZoom').classList.remove('on','act');
@@ -531,13 +548,13 @@ function onRead(code){
 }
 function done(code){
   loopOn=false;$('win').classList.add('ok');beep();
-  setTimeout(()=>{stopScan().then(()=>{if(scanTarget==='form'){$('fBarkod').value=code;if(!editId)fill(code)}else openForm(null,code)})},250);
+  setTimeout(()=>{stopScan().then(()=>{if(scanTarget==='form'){$('fBarkod').value=code;if(!editId)fill(code)}else if(scanTarget==='ara')barkodAra(code);else openForm(null,code)})},250);
 }
 function stopTracks(){loopOn=false;try{stream?.getTracks().forEach(t=>t.stop())}catch(e){}stream=null;track=null;$('vid').srcObject=null}
 async function stopScan(){stopTracks();$('cam').classList.remove('open')}
 $('camTorch').onclick=()=>{torchOn=!torchOn;track?.applyConstraints({advanced:[{torch:torchOn}]}).then(()=>$('camTorch').classList.toggle('act',torchOn)).catch(()=>{})};
 $('camZoom').onclick=()=>{const c=track?.getCapabilities?.().zoom;if(!c)return;zoomed=!zoomed;track.applyConstraints({advanced:[{zoom:zoomed?Math.min(2,c.max):Math.max(1,c.min)}]}).then(()=>$('camZoom').classList.toggle('act',zoomed)).catch(()=>{})};
-$('camManual').onclick=async()=>{await stopScan();if(scanTarget!=='form')openForm();setTimeout(()=>$('fBarkod').focus(),50)};
+$('camManual').onclick=async()=>{if(scanTarget==='ara'){stopScan();$('q').focus();return}await stopScan();if(scanTarget!=='form')openForm();setTimeout(()=>$('fBarkod').focus(),50)};
 $('camFile').addEventListener('change',async()=>{
   const f=$('camFile').files[0];$('camFile').value='';if(!f)return;
   camMsg('Fotoğraf okunuyor…');
@@ -551,6 +568,7 @@ $('camFile').addEventListener('change',async()=>{
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('cam').classList.contains('open'))stopScan()});
 $('btnScan').onclick=()=>startScan('new');
+$('btnAra').onclick=()=>startScan('ara');
 $('fScan').onclick=()=>startScan('form');
 $('camClose').onclick=stopScan;
 
@@ -685,7 +703,7 @@ $('kodKes').onclick=()=>{
   $('kodKes').dataset.sure='';$('kodKes').textContent='Bağlantıyı kes';bilKapat().catch(()=>{}).finally(()=>{disconnect()});$('syncHint').textContent='Bağlantı kesildi. Ürünler bu telefonda kaldı.';
 };
 
-const SURUM='7';
+const SURUM='8';
 async function surumKontrol(){
   try{const r=await fetch('surum.txt?t='+Date.now(),{cache:'no-store'});const v=(await r.text()).trim();
     if(r.ok&&v&&v!==SURUM&&!$('sheet').classList.contains('open')&&!$('cam').classList.contains('open'))location.replace(location.pathname+'?v='+encodeURIComponent(v));
