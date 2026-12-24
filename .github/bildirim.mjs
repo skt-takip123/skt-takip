@@ -4,7 +4,6 @@ import webpush from 'web-push';
 const PROJE = 'skttakip-8a09f';
 const ANAHTAR = 'AIzaSyAKIDU_poGL76kR3fUtkg5bfU8zCchtydA'; // Firebase web anahtarı, gizli değil
 const kod = (process.env.MAGAZA_KODU || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-const elle = process.env.ELLE === '1';
 if (!kod) { console.log('::warning::MAGAZA_KODU gizli bilgisi eklenmemiş, bildirim gönderilmedi.'); process.exit(0); }
 if (kod.length !== 12) { console.log('::error::MAGAZA_KODU 12 karakter olmalı.'); process.exit(1); }
 
@@ -54,7 +53,7 @@ try {
       .sort((a, b) => a.n - b.n);
     const gecen = urunler.filter(u => u.n < 0).length, yakin = urunler.length - gecen;
     const baslik = (await iste('/katalog/_ayar'))?.fields?.baslik?.stringValue?.trim().slice(0, 60);
-    let mesaj = null;
+    let mesaj;
     if (urunler.length) {
       const ne = n => n < 0 ? `${-n} gün geçti` : n === 0 ? 'bugün son gün' : n === 1 ? 'yarın' : `${n} gün`;
       const kucuk = t => (t || '').toLocaleLowerCase('tr');
@@ -64,20 +63,17 @@ try {
       const ozet = [gecen && `${gecen} ürünün SKT'si geçti`, yakin && `${yakin} ürünün SKT'si yaklaşıyor`].filter(Boolean).join(', ');
       if (baslik) satir.unshift(ozet);
       mesaj = { title: baslik || ozet, body: satir.join('\n') };
-    } else if (elle) mesaj = { title: baslik || 'SKT Takip', body: 'Bildirimler çalışıyor. Bugün haber verilecek ürün yok.' };
-    if (!mesaj) console.log('Yaklaşan SKT yok, bildirim gerekmedi.');
-    else {
-      const vapidDetails = { subject: 'https://skt-takip123.github.io/skt-takip/', publicKey: v.pub.stringValue, privateKey: v.priv.stringValue };
-      let tamam = 0;
-      for (const c of cihazlar) {
-        try { await webpush.sendNotification(JSON.parse(c.sub), JSON.stringify(mesaj), { vapidDetails, TTL: 12 * 3600, urgency: 'high' }); tamam++; }
-        catch (e) {
-          if (e.statusCode === 404 || e.statusCode === 410) await iste(`/katalog/${c.id}`, { method: 'DELETE' }); // uygulama silinmiş
-          else { hata++; console.log(`::error::Bir telefona gönderilemedi (${e.statusCode || e.code || 'bilinmeyen'}).`); }
-        }
+    } else mesaj = { title: 'Bugün sorun yok', body: 'Bugün haber verilecek ürün yok.' };
+    const vapidDetails = { subject: 'https://skt-takip123.github.io/skt-takip/', publicKey: v.pub.stringValue, privateKey: v.priv.stringValue };
+    let tamam = 0;
+    for (const c of cihazlar) {
+      try { await webpush.sendNotification(JSON.parse(c.sub), JSON.stringify(mesaj), { vapidDetails, TTL: 12 * 3600, urgency: 'high' }); tamam++; }
+      catch (e) {
+        if (e.statusCode === 404 || e.statusCode === 410) await iste(`/katalog/${c.id}`, { method: 'DELETE' }); // uygulama silinmiş
+        else { hata++; console.log(`::error::Bir telefona gönderilemedi (${e.statusCode || e.code || 'bilinmeyen'}).`); }
       }
-      console.log(`${tamam}/${cihazlar.length} telefona gönderildi.`);
     }
+    console.log(`${urunler.length ? 'Yaklaşan ürünler' : '"Sorun yok" mesajı'}: ${tamam}/${cihazlar.length} telefona gönderildi.`);
   }
 } finally { await kimlik('delete', { idToken }).catch(() => {}); } // geçici misafir hesabını sil
 process.exitCode = hata ? 1 : 0;

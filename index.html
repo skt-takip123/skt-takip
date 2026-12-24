@@ -657,7 +657,7 @@ async function bilView(){
   let acik=false;
   if(bilVar())try{acik=Notification.permission==='granted'&&!!(await abonelik())}catch(e){}
   $('bilAc').style.display=!acik&&bilVar()?'':'none';$('bilKapat').style.display=$('bilOrnek').style.display=acik?'':'none';
-  $('bilTxt').textContent=acik?'Bu telefonda açık. Uygulama kapalıyken de her sabah SKT\'si geçen ve yaklaşan ürünler bildirilir.'
+  $('bilTxt').textContent=acik?'Bu telefonda açık. Uygulama kapalıyken de her sabah SKT\'si geçen ve yaklaşan ürünler bildirilir. Yoksa "Bugün sorun yok" yazar.'
     :bilVar()?'SKT\'si geçen ve yaklaşan ürünler her sabah bildirim olarak gelsin. Her telefonda ayrı açılır.'
     :ios?'iPhone\'da bildirim için uygulamayı ana ekrandaki simgeden aç (iOS 16.4 veya üstü gerekir).':'Bu tarayıcı bildirimi desteklemiyor.';
 }
@@ -722,7 +722,7 @@ $('kodKes').onclick=()=>{
   $('kodKes').dataset.sure='';$('kodKes').textContent='Bağlantıyı kes';bilKapat().catch(()=>{}).finally(()=>{disconnect()});$('syncHint').textContent='Bağlantı kesildi. Ürünler bu telefonda kaldı.';
 };
 
-const SURUM='10';
+const SURUM='11';
 async function surumKontrol(){
   try{const r=await fetch('surum.txt?t='+Date.now(),{cache:'no-store'});const v=(await r.text()).trim();
     if(r.ok&&v&&v!==SURUM&&!$('sheet').classList.contains('open')&&!$('cam').classList.contains('open'))location.replace(location.pathname+'?v='+encodeURIComponent(v));

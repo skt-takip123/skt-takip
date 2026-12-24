@@ -19,7 +19,6 @@ jobs:
       - run: node .github/bildirim.mjs
         env:
           MAGAZA_KODU: ${{ secrets.MAGAZA_KODU }}
-          ELLE: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
       - name: Zamanlayıcıyı açık tut
         if: always()
         run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/bildirim.yml/enable"
