@@ -50,7 +50,7 @@ try {
     const urunler = (await listele('urunler', ['ad', 'marka', 'skt', 'adet', 'hat']))
       .filter(u => /^\d{4}-\d\d-\d\d$/.test(u.skt || ''))
       .map(u => ({ ...u, n: Math.round((Date.parse(u.skt) - Date.parse(bugun)) / 864e5) }))
-      .filter(u => u.n <= (u.hat > 0 ? u.hat : 7)) // ürüne özel gün, yoksa 7
+      .filter(u => u.n <= (u.hat > 0 ? u.hat : 1)) // ürüne özel gün, yoksa 1
       .sort((a, b) => a.n - b.n);
     const gecen = urunler.filter(u => u.n < 0).length, yakin = urunler.length - gecen;
     const baslik = (await iste('/katalog/_ayar'))?.fields?.baslik?.stringValue?.trim().slice(0, 60);

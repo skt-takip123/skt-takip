@@ -152,7 +152,7 @@ details .acts button{flex:1;font-size:14px}
     <input id="fSkt" type="date" required>
     <div class="quick" id="quick"></div>
     <label for="fHat">Bildirim ne zaman başlasın?</label>
-    <select id="fHat"><option value="0">Standart (7 gün kala)</option><option value="1">1 gün kala</option><option value="2">2 gün kala</option><option value="3">3 gün kala</option><option value="5">5 gün kala</option><option value="10">10 gün kala</option><option value="15">15 gün kala</option><option value="30">30 gün kala</option></select>
+    <select id="fHat"><option value="0">Standart (1 gün kala)</option><option value="2">2 gün kala</option><option value="3">3 gün kala</option><option value="5">5 gün kala</option><option value="7">7 gün kala</option><option value="10">10 gün kala</option><option value="15">15 gün kala</option><option value="30">30 gün kala</option></select>
     <div class="acts">
       <button type="button" class="del" id="fDel">Sil</button>
       <button type="button" class="sec" id="fCancel">Vazgeç</button>
@@ -300,7 +300,7 @@ function render(){
     const gr=i.gram&&!low(i.ad).replace(/\s/g,'').includes(low(i.gram).replace(/\s/g,''))?' · '+esc(i.gram):'';
     return hd+`<div class="item ${sinif(n)}${bulunan.has(i.id)?' bul':''}" data-id="${esc(i.id)}">${f?`<img class="thumb" src="${esc(f)}" alt="">`:''}
       <div class="txt"><div class="t">${esc(bas)}${gr}</div>
-      <div class="s">SKT ${esc(trDate(i.skt))}${i.barkod?' · '+esc(i.barkod):''}${i.hat>0?' · '+Number(i.hat)+' gün kala haber':''}</div>
+      <div class="s">SKT ${esc(trDate(i.skt))}${i.barkod?' · '+esc(i.barkod):''}${i.hat>1?' · '+Number(i.hat)+' gün kala haber':''}</div>
       <div class="qty"><button type="button" data-q="-1" aria-label="Azalt">−</button><span>${i.adet} adet</span><button type="button" data-q="1" aria-label="Artır">+</button></div></div>
       <div class="days"><b>${esc(a)}</b><small>${esc(b)}</small></div></div>`}).join('')
     :`<div class="empty">${items.length?'Bu filtrede ürün yok.':'Henüz ürün yok.<br>Aşağıdan <b>Barkod okut</b> ile başla.'}</div>`;
@@ -311,13 +311,14 @@ function quick(){
   $('quick').innerHTML=opts.map(([l,d])=>{const x=new Date(t);x.setDate(x.getDate()+d);return `<button type="button" data-d="${iso(x)}">${l}</button>`}).join('');
 }
 
+const hatSec=h=>h>1?String(h):'0'; // 0 = standart = 1 gün kala
 function openForm(it,barkod){
   editId=it?.id||null;tok++;
   $('fTitle').textContent=it?'Ürünü düzenle':'Ürün ekle';
   $('fDel').style.display=it?'':'none';
   $('fBarkod').value=it?.barkod||barkod||'';
   $('fMarka').value=it?.marka||'';$('fAd').value=it?.ad||'';$('fGram').value=it?.gram||'';
-  $('fSkt').value=it?.skt||'';$('fHat').value=String(it?.hat||0);$('fAdet').value=it?.adet||1;setFoto(it?fotoOf(it):'');$('fFoto').value='';$('oneri').innerHTML='';$('fHint').textContent='';
+  $('fSkt').value=it?.skt||'';$('fHat').value=hatSec(it?.hat);$('fAdet').value=it?.adet||1;setFoto(it?fotoOf(it):'');$('fFoto').value='';$('oneri').innerHTML='';$('fHint').textContent='';
   quick();$('sheet').classList.add('open');
   if(!it&&barkod)fill(barkod);
 }
@@ -375,7 +376,7 @@ async function resimGetir(url){
 async function fill(code){
   const my=++tok,bos=()=>!$('fAd').value;
   const k=katalog[code];
-  if(k){if(!curFoto)setFoto(k.foto);$('fMarka').value=k.marka||'';$('fAd').value=k.ad||'';$('fGram').value=k.gram||'';$('fHat').value=String(k.hat||0);$('fHint').textContent='Daha önce kaydedilmiş ürün, bilgiler dolduruldu. Sadece SKT gir.';return}
+  if(k){if(!curFoto)setFoto(k.foto);$('fMarka').value=k.marka||'';$('fAd').value=k.ad||'';$('fGram').value=k.gram||'';$('fHat').value=hatSec(k.hat);$('fHint').textContent='Daha önce kaydedilmiş ürün, bilgiler dolduruldu. Sadece SKT gir.';return}
   const l=kutup[code];
   let tahmin='';
   if(l){$('fMarka').value=l.marka||'';$('fAd').value=l.ad||'';$('fGram').value=l.gram||qtyOf(l.ad);$('fHint').textContent='Ürün kütüphaneden geldi. SKT gir.'}
@@ -721,7 +722,7 @@ $('kodKes').onclick=()=>{
   $('kodKes').dataset.sure='';$('kodKes').textContent='Bağlantıyı kes';bilKapat().catch(()=>{}).finally(()=>{disconnect()});$('syncHint').textContent='Bağlantı kesildi. Ürünler bu telefonda kaldı.';
 };
 
-const SURUM='9';
+const SURUM='10';
 async function surumKontrol(){
   try{const r=await fetch('surum.txt?t='+Date.now(),{cache:'no-store'});const v=(await r.text()).trim();
     if(r.ok&&v&&v!==SURUM&&!$('sheet').classList.contains('open')&&!$('cam').classList.contains('open'))location.replace(location.pathname+'?v='+encodeURIComponent(v));

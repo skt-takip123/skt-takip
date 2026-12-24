@@ -1,5 +1,5 @@
 // İnternetsiz açılma: uygulama dosyalarını telefonda saklar.
-const C='skt-v9';
+const C='skt-v10';
 const DOSYALAR=['./','index.html','manifest.json','icon.png','lib/barcode-detector.js','lib/urunler.js','lib/zxing_reader.wasm',
   'fb/firebase-app-compat.js','fb/firebase-auth-compat.js','fb/firebase-firestore-compat.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(DOSYALAR)).then(()=>self.skipWaiting()))});
